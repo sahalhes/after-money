@@ -160,6 +160,8 @@ h3 .hint { margin-left: 8px; }
 .below { margin-top: 36px; }
 .below.first { margin-top: 28px; }
 .prose { color: var(--soft); max-width: 78ch; margin-bottom: 12px; }
+.prose a, .steps a { color: var(--text); text-underline-offset: 3px; }
+.prose code, .steps code { font: 13px/1 var(--mono); color: var(--text); }
 
 .legend { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 13px; color: var(--muted); }
 .legend li { display: inline-flex; align-items: center; gap: 7px; white-space: nowrap; }
@@ -172,6 +174,7 @@ h3 .hint { margin-left: 8px; }
 .steps { list-style: none; margin: 0; padding: 0; counter-reset: step; max-width: 92ch; }
 .steps li { counter-increment: step; display: grid; grid-template-columns: 28px minmax(0, 1fr); padding: 5px 0; color: var(--soft); }
 .steps li::before { content: counter(step) "."; color: var(--faint); font-variant-numeric: tabular-nums; }
+.steps + pre { margin-top: 12px; }
 
 .links { margin-top: 18px; display: flex; flex-wrap: wrap; gap: 6px 18px; }
 .links a { color: var(--muted); text-underline-offset: 3px; }

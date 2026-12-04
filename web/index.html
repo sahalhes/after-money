@@ -258,15 +258,23 @@
 
           <section class="below" aria-labelledby="h-run">
             <h3 id="h-run">Run it yourself</h3>
-            <p class="prose">The project is open source (MIT) and needs only Python 3.10 or newer. Nothing to install.</p>
-<pre><code># this page, on your own computer
+            <p class="prose">You are already using the live page in your browser, so nothing needs to be installed to explore it. The full project is open source (MIT) on GitHub if you want to inspect the code, host a local copy, or run larger 300-person batches and sweeps in the terminal (requires Python 3.10 or newer).</p>
+            <ol class="steps">
+              <li><span>Download or clone the repository from <a href="https://github.com/sahalhes/after-money" target="_blank" rel="noopener noreferrer">github.com/sahalhes/after-money</a>.</span></li>
+              <li><span>Open the <code>after-money</code> folder in a terminal and run the model directly:</span></li>
+            </ol>
+<pre><code>git clone https://github.com/sahalhes/after-money.git
+cd after-money
+
+# optional: serve this page locally
 python3 -m pnp_world serve
 
-# the same model in the terminal, with 300 people
+# run the 300-person model, comparisons and sweeps in the terminal
 python3 -m pnp_world run --scenario baseline_collapse
 python3 -m pnp_world compare
 python3 -m pnp_world sweep --param cb_money_printing --values 0.1,0.5,0.9 --seeds 5</code></pre>
             <p class="prose">The page and the terminal run the same model with different random number generators, so their numbers are close but not identical.</p>
+            <p class="links"><a href="https://github.com/sahalhes/after-money" target="_blank" rel="noopener noreferrer">Source code on GitHub</a><a href="https://github.com/sahalhes/after-money/blob/main/README.md" target="_blank" rel="noopener noreferrer">Documentation (README)</a></p>
           </section>
         </section>
       </main>
