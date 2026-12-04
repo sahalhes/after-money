@@ -1,0 +1,210 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>P = NP World Simulator — RSA Collapse to Hybrid Barter, Gold & Silver</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <h1>P = NP World Simulator</h1>
+      <div class="sub">Agent-Based Counterfactual: Constructive P=NP &rarr; RSA Collapse &rarr; Fiat Trust Cascade &rarr; Hybrid Barter + Gold &amp; Silver</div>
+    </div>
+    <div id="phase-badge" class="phase-badge">NORMAL_FIAT_DIGITAL</div>
+    <div class="toolbar">
+      <select id="preset-select" title="Scenario Preset"></select>
+      <button id="btn-play" class="primary">Play</button>
+      <button id="btn-step">Step</button>
+      <button id="btn-instant">Run All</button>
+      <button id="btn-reset">Reset</button>
+      <button id="btn-export-json">Export JSON</button>
+      <button id="btn-export-csv">Export CSV</button>
+    </div>
+  </header>
+
+  <div class="layout">
+    <aside class="controls">
+      <div class="control-group">
+        <h3>Phase 1 &amp; 2: P=NP &amp; Cryptography</h3>
+        <div class="slider-row">
+          <div class="slider-label"><span>P=NP Breakthrough Week</span><span class="val" id="val-pnp_breakthrough_week">16</span></div>
+          <input type="range" id="ctrl-pnp_breakthrough_week" min="4" max="60" step="1" value="16" />
+        </div>
+        <div class="slider-row">
+          <div class="slider-label"><span>Covert Exploit Delay (wks)</span><span class="val" id="val-covert_delay_weeks">0</span></div>
+          <input type="range" id="ctrl-covert_delay_weeks" min="0" max="40" step="1" value="0" />
+        </div>
+        <div class="slider-row">
+          <div class="slider-label"><span>Solver Optimization Speed</span><span class="val" id="val-solver_optimization_rate">0.28</span></div>
+          <input type="range" id="ctrl-solver_optimization_rate" min="0.10" max="0.55" step="0.02" value="0.28" />
+        </div>
+        <div class="slider-row">
+          <div class="slider-label"><span>Pre-Shock PQC Readiness</span><span class="val" id="val-pqc_readiness">0.15</span></div>
+          <input type="range" id="ctrl-pqc_readiness" min="0.0" max="0.90" step="0.05" value="0.15" />
+        </div>
+      </div>
+
+      <div class="control-group">
+        <h3>Phase 3: Fiat &amp; Trust Cascade</h3>
+        <div class="slider-row">
+          <div class="slider-label"><span>Central Bank Printing</span><span class="val" id="val-cb_money_printing">0.65</span></div>
+          <input type="range" id="ctrl-cb_money_printing" min="0.0" max="1.0" step="0.05" value="0.65" />
+        </div>
+        <div class="slider-row">
+          <div class="slider-label"><span>Bank Freeze Severity</span><span class="val" id="val-bank_freeze_severity">0.80</span></div>
+          <input type="range" id="ctrl-bank_freeze_severity" min="0.1" max="1.0" step="0.05" value="0.80" />
+        </div>
+        <div class="slider-row">
+          <div class="slider-label"><span>Peer Trust Contagion</span><span class="val" id="val-trust_contagion_strength">0.38</span></div>
+          <input type="range" id="ctrl-trust_contagion_strength" min="0.1" max="0.8" step="0.02" value="0.38" />
+        </div>
+      </div>
+
+      <div class="control-group">
+        <h3>Phase 4: Barter + Gold &amp; Silver</h3>
+        <div class="slider-row">
+          <div class="slider-label"><span>Initial Metal Adoption</span><span class="val" id="val-initial_metal_adoption">0.28</span></div>
+          <input type="range" id="ctrl-initial_metal_adoption" min="0.05" max="0.70" step="0.02" value="0.28" />
+        </div>
+        <div class="slider-row">
+          <div class="slider-label"><span>Assay Guild Speed</span><span class="val" id="val-assay_guild_speed">0.10</span></div>
+          <input type="range" id="ctrl-assay_guild_speed" min="0.03" max="0.35" step="0.01" value="0.10" />
+        </div>
+        <div class="slider-row">
+          <div class="slider-label"><span>Barter Hub Adaptability</span><span class="val" id="val-barter_network_adaptability">0.12</span></div>
+          <input type="range" id="ctrl-barter_network_adaptability" min="0.03" max="0.35" step="0.01" value="0.12" />
+        </div>
+        <div class="slider-row">
+          <div class="slider-label"><span>Gold Hoarding Intensity</span><span class="val" id="val-gold_hoarding_intensity">0.65</span></div>
+          <input type="range" id="ctrl-gold_hoarding_intensity" min="0.1" max="0.95" step="0.05" value="0.65" />
+        </div>
+        <div class="slider-row">
+          <div class="slider-label"><span>Random Seed</span><span class="val" id="val-seed">42</span></div>
+          <input type="range" id="ctrl-seed" min="1" max="999" step="1" value="42" />
+        </div>
+      </div>
+
+      <div class="caveat">
+        <strong>Scientific Note:</strong> P vs NP remains unsolved (consensus expects P &ne; NP). This open-source simulation models Impagliazzo's hypothetical <em>Algorithmica</em> shock to study cryptographic dependency, monetary trust cascades, and physical settlement resilience.
+      </div>
+    </aside>
+
+    <main class="dashboard">
+      <div class="scrubber-bar">
+        <span class="wk-label" id="week-display">Week 0 / 260</span>
+        <input type="range" id="week-scrubber" min="0" max="259" value="0" />
+      </div>
+
+      <section class="kpi-grid">
+        <div class="kpi">
+          <div class="label">RSA-2048 Integrity</div>
+          <div class="value" id="kpi-rsa">100%</div>
+          <div class="sub" id="kpi-bits">0 attack bits</div>
+        </div>
+        <div class="kpi">
+          <div class="label">Fiat Trust</div>
+          <div class="value" id="kpi-trust">92.0%</div>
+          <div class="sub" id="kpi-infl">0.0% wkly infl</div>
+        </div>
+        <div class="kpi">
+          <div class="label">Real GDP Index</div>
+          <div class="value" id="kpi-gdp">100.0</div>
+          <div class="sub" id="kpi-success">Success: 100%</div>
+        </div>
+        <div class="kpi">
+          <div class="label">Hybrid Barter</div>
+          <div class="value" id="kpi-barter" style="color:var(--barter)">0.0%</div>
+          <div class="sub" id="kpi-hub">Hub maturity: 18%</div>
+        </div>
+        <div class="kpi">
+          <div class="label">Silver / Gold Share</div>
+          <div class="value" id="kpi-metals" style="color:var(--gold)">0% / 0%</div>
+          <div class="sub" id="kpi-assay">Assay trust: 22%</div>
+        </div>
+        <div class="kpi">
+          <div class="label">Gold / Silver Ratio</div>
+          <div class="value" id="kpi-ratio">80.0:1</div>
+          <div class="sub" id="kpi-holders">Metal holders: 28%</div>
+        </div>
+      </section>
+
+      <section class="charts-grid">
+        <div class="card">
+          <div class="card-header">
+            <h2>1. Settlement Rails (% of Real Trade Volume)</h2>
+            <div class="legend">
+              <span><i class="dot" style="background:var(--fiat)"></i>Digital Fiat</span>
+              <span><i class="dot" style="background:var(--cash)"></i>Cash</span>
+              <span><i class="dot" style="background:var(--barter)"></i>Barter</span>
+              <span><i class="dot" style="background:var(--silver)"></i>Silver</span>
+              <span><i class="dot" style="background:var(--gold)"></i>Gold</span>
+            </div>
+          </div>
+          <canvas id="chart-rails" class="chart"></canvas>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <h2>2. Cryptographic Collapse &amp; Fiat Trust</h2>
+            <div class="legend">
+              <span><i class="dot" style="background:var(--danger)"></i>RSA-2048</span>
+              <span><i class="dot" style="background:var(--purple)"></i>PKI/Clearing</span>
+              <span><i class="dot" style="background:var(--fiat)"></i>Fiat Trust</span>
+              <span><i class="dot" style="background:var(--barter)"></i>PQC</span>
+            </div>
+          </div>
+          <canvas id="chart-crypto" class="chart"></canvas>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <h2>3. Real GDP &amp; Physical Infrastructure Adaptation</h2>
+            <div class="legend">
+              <span><i class="dot" style="background:var(--accent)"></i>Real GDP (base=100)</span>
+              <span><i class="dot" style="background:var(--gold)"></i>Assay Guilds (%)</span>
+              <span><i class="dot" style="background:var(--barter)"></i>Barter Hubs (%)</span>
+            </div>
+          </div>
+          <canvas id="chart-gdp" class="chart"></canvas>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <h2>4. Gold/Silver Ratio &amp; Metal Purchasing Power</h2>
+            <div class="legend">
+              <span><i class="dot" style="background:var(--gold)"></i>Au/Ag Ratio</span>
+              <span><i class="dot" style="background:var(--silver)"></i>Silver Real Index</span>
+              <span><i class="dot" style="background:var(--danger)"></i>Log10 Fiat Prices</span>
+            </div>
+          </div>
+          <canvas id="chart-metals" class="chart"></canvas>
+        </div>
+      </section>
+
+      <section class="bottom-grid">
+        <div class="card">
+          <div class="card-header">
+            <h2>Regional Transition Map (5 Coupled Regions)</h2>
+            <div class="legend">
+              <span>Node color shifts: Fiat &rarr; Crisis &rarr; Metals/Barter</span>
+            </div>
+          </div>
+          <svg id="world-map" viewBox="0 0 600 250"></svg>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <h2>Emergent World Event Timeline</h2>
+            <div class="legend"><span>Click an event to jump to its week</span></div>
+          </div>
+          <div id="event-feed" class="event-feed"></div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>
