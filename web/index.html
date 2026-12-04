@@ -3,208 +3,277 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>P = NP World Simulator — RSA Collapse to Hybrid Barter, Gold & Silver</title>
+  <title>What if the locks on digital money broke? A P = NP world simulation</title>
+  <meta name="description" content="A what-if simulation you can run in your browser: a maths breakthrough (P = NP) breaks the encryption behind online banking, people stop trusting money, and trade moves to swapping goods, silver and gold." />
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
-  <header>
-    <div class="brand">
-      <h1>P = NP World Simulator</h1>
-      <div class="sub">Agent-Based Counterfactual: Constructive P=NP &rarr; RSA Collapse &rarr; Fiat Trust Cascade &rarr; Hybrid Barter + Gold &amp; Silver</div>
-    </div>
-    <div id="phase-badge" class="phase-badge">NORMAL_FIAT_DIGITAL</div>
-    <div class="toolbar">
-      <select id="preset-select" title="Scenario Preset"></select>
-      <button id="btn-play" class="primary">Play</button>
-      <button id="btn-step">Step</button>
-      <button id="btn-instant">Run All</button>
-      <button id="btn-reset">Reset</button>
-      <button id="btn-export-json">Export JSON</button>
-      <button id="btn-export-csv">Export CSV</button>
-    </div>
-  </header>
+  <!-- Shared diagonal-hatch pattern for the small illustrations. -->
+  <svg width="0" height="0" class="defs" aria-hidden="true" focusable="false">
+    <defs>
+      <pattern id="hatch" width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+        <line x1="0" y1="0" x2="0" y2="5" class="hatch-line" />
+      </pattern>
+    </defs>
+  </svg>
 
-  <div class="layout">
-    <aside class="controls">
-      <div class="control-group">
-        <h3>Phase 1 &amp; 2: P=NP &amp; Cryptography</h3>
-        <div class="slider-row">
-          <div class="slider-label"><span>P=NP Breakthrough Week</span><span class="val" id="val-pnp_breakthrough_week">16</span></div>
-          <input type="range" id="ctrl-pnp_breakthrough_week" min="4" max="60" step="1" value="16" />
+  <div class="app">
+    <aside class="sidebar">
+      <a class="brand" href="#story">
+        <svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true"><rect x="1" y="1" width="8" height="8" rx="1.5" class="mark-a" /><rect x="11" y="1" width="8" height="8" rx="1.5" class="mark-b" /><rect x="1" y="11" width="8" height="8" rx="1.5" class="mark-b" /><rect x="11" y="11" width="8" height="8" rx="1.5" class="mark-c" /></svg>
+        <span>pnp world</span>
+      </a>
+      <button class="btn btn-block" id="side-watch" type="button">
+        <svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><path d="M4 2.5v11l9-5.5z" fill="currentColor" /></svg>
+        Watch from the start
+      </button>
+      <nav class="nav" aria-label="Sections">
+        <a href="#story" data-nav="story"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v15H6.5A2.5 2.5 0 0 0 4 20.5z" /><path d="M4 20.5A2.5 2.5 0 0 0 6.5 23H20v-5" transform="translate(0 -2)" /></svg>Story</a>
+        <a href="#scenarios" data-nav="scenarios"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 3 8l9 5 9-5z" /><path d="m3 13 9 5 9-5" /></svg>Scenarios</a>
+        <a href="#assumptions" data-nav="assumptions"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h4M12 17h8" /><circle cx="16" cy="7" r="2" /><circle cx="10" cy="17" r="2" /></svg>Assumptions</a>
+        <div class="nav-label">Look closer</div>
+        <a href="#charts" data-nav="charts"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V4M4 20h16" /><path d="m7 15 4-5 3 3 5-7" /></svg>Charts</a>
+        <a href="#about" data-nav="about"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M9.6 9.3a2.5 2.5 0 1 1 3.6 2.3c-.8.4-1.2 1-1.2 1.9M12 17h.01" /></svg><span class="long">How it works</span><span class="short">About</span></a>
+      </nav>
+      <div class="sidebar-foot">
+        <div class="run-chip" title="The run you are looking at">
+          <span class="avatar" id="chip-avatar" aria-hidden="true">S</span>
+          <span class="run-chip-text"><b id="chip-name">Sudden shock</b><small id="chip-sub">240 people, world 42</small></span>
         </div>
-        <div class="slider-row">
-          <div class="slider-label"><span>Covert Exploit Delay (wks)</span><span class="val" id="val-covert_delay_weeks">0</span></div>
-          <input type="range" id="ctrl-covert_delay_weeks" min="0" max="40" step="1" value="0" />
-        </div>
-        <div class="slider-row">
-          <div class="slider-label"><span>Solver Optimization Speed</span><span class="val" id="val-solver_optimization_rate">0.28</span></div>
-          <input type="range" id="ctrl-solver_optimization_rate" min="0.10" max="0.55" step="0.02" value="0.28" />
-        </div>
-        <div class="slider-row">
-          <div class="slider-label"><span>Pre-Shock PQC Readiness</span><span class="val" id="val-pqc_readiness">0.15</span></div>
-          <input type="range" id="ctrl-pqc_readiness" min="0.0" max="0.90" step="0.05" value="0.15" />
-        </div>
-      </div>
-
-      <div class="control-group">
-        <h3>Phase 3: Fiat &amp; Trust Cascade</h3>
-        <div class="slider-row">
-          <div class="slider-label"><span>Central Bank Printing</span><span class="val" id="val-cb_money_printing">0.65</span></div>
-          <input type="range" id="ctrl-cb_money_printing" min="0.0" max="1.0" step="0.05" value="0.65" />
-        </div>
-        <div class="slider-row">
-          <div class="slider-label"><span>Bank Freeze Severity</span><span class="val" id="val-bank_freeze_severity">0.80</span></div>
-          <input type="range" id="ctrl-bank_freeze_severity" min="0.1" max="1.0" step="0.05" value="0.80" />
-        </div>
-        <div class="slider-row">
-          <div class="slider-label"><span>Peer Trust Contagion</span><span class="val" id="val-trust_contagion_strength">0.38</span></div>
-          <input type="range" id="ctrl-trust_contagion_strength" min="0.1" max="0.8" step="0.02" value="0.38" />
-        </div>
-      </div>
-
-      <div class="control-group">
-        <h3>Phase 4: Barter + Gold &amp; Silver</h3>
-        <div class="slider-row">
-          <div class="slider-label"><span>Initial Metal Adoption</span><span class="val" id="val-initial_metal_adoption">0.28</span></div>
-          <input type="range" id="ctrl-initial_metal_adoption" min="0.05" max="0.70" step="0.02" value="0.28" />
-        </div>
-        <div class="slider-row">
-          <div class="slider-label"><span>Assay Guild Speed</span><span class="val" id="val-assay_guild_speed">0.10</span></div>
-          <input type="range" id="ctrl-assay_guild_speed" min="0.03" max="0.35" step="0.01" value="0.10" />
-        </div>
-        <div class="slider-row">
-          <div class="slider-label"><span>Barter Hub Adaptability</span><span class="val" id="val-barter_network_adaptability">0.12</span></div>
-          <input type="range" id="ctrl-barter_network_adaptability" min="0.03" max="0.35" step="0.01" value="0.12" />
-        </div>
-        <div class="slider-row">
-          <div class="slider-label"><span>Gold Hoarding Intensity</span><span class="val" id="val-gold_hoarding_intensity">0.65</span></div>
-          <input type="range" id="ctrl-gold_hoarding_intensity" min="0.1" max="0.95" step="0.05" value="0.65" />
-        </div>
-        <div class="slider-row">
-          <div class="slider-label"><span>Random Seed</span><span class="val" id="val-seed">42</span></div>
-          <input type="range" id="ctrl-seed" min="1" max="999" step="1" value="42" />
-        </div>
-      </div>
-
-      <div class="caveat">
-        <strong>Scientific Note:</strong> P vs NP remains unsolved (consensus expects P &ne; NP). This open-source simulation models Impagliazzo's hypothetical <em>Algorithmica</em> shock to study cryptographic dependency, monetary trust cascades, and physical settlement resilience.
       </div>
     </aside>
 
-    <main class="dashboard">
-      <div class="scrubber-bar">
-        <span class="wk-label" id="week-display">Week 0 / 260</span>
-        <input type="range" id="week-scrubber" min="0" max="259" value="0" />
-      </div>
+    <div class="main-wrap">
+      <header class="topbar">
+        <span class="busy-note" id="busy-note" role="status" aria-live="polite"></span>
+        <a class="pill" href="#about">A what-if, not a forecast</a>
+      </header>
 
-      <section class="kpi-grid">
-        <div class="kpi">
-          <div class="label">RSA-2048 Integrity</div>
-          <div class="value" id="kpi-rsa">100%</div>
-          <div class="sub" id="kpi-bits">0 attack bits</div>
-        </div>
-        <div class="kpi">
-          <div class="label">Fiat Trust</div>
-          <div class="value" id="kpi-trust">92.0%</div>
-          <div class="sub" id="kpi-infl">0.0% wkly infl</div>
-        </div>
-        <div class="kpi">
-          <div class="label">Real GDP Index</div>
-          <div class="value" id="kpi-gdp">100.0</div>
-          <div class="sub" id="kpi-success">Success: 100%</div>
-        </div>
-        <div class="kpi">
-          <div class="label">Hybrid Barter</div>
-          <div class="value" id="kpi-barter" style="color:var(--barter)">0.0%</div>
-          <div class="sub" id="kpi-hub">Hub maturity: 18%</div>
-        </div>
-        <div class="kpi">
-          <div class="label">Silver / Gold Share</div>
-          <div class="value" id="kpi-metals" style="color:var(--gold)">0% / 0%</div>
-          <div class="sub" id="kpi-assay">Assay trust: 22%</div>
-        </div>
-        <div class="kpi">
-          <div class="label">Gold / Silver Ratio</div>
-          <div class="value" id="kpi-ratio">80.0:1</div>
-          <div class="sub" id="kpi-holders">Metal holders: 28%</div>
-        </div>
-      </section>
+      <main class="main">
+        <!-- ============================== STORY ============================== -->
+        <section class="view" id="view-story" data-view="story">
+          <div class="card hero">
+            <div class="thumb" aria-hidden="true">
+              <svg viewBox="0 0 150 104"><g class="hatched"><rect x="36" y="18" width="20" height="20" rx="2" /><rect x="65" y="18" width="20" height="20" rx="2" /><rect x="94" y="18" width="20" height="20" rx="2" /><rect x="36" y="46" width="20" height="20" rx="2" /><rect x="65" y="46" width="20" height="20" rx="2" /><rect x="94" y="46" width="20" height="20" rx="2" /><rect x="36" y="74" width="20" height="20" rx="2" /><rect x="65" y="74" width="20" height="20" rx="2" /><rect x="94" y="74" width="20" height="20" rx="2" /></g></svg>
+            </div>
+            <div class="hero-text">
+              <h1>What if the locks on digital money broke?</h1>
+              <p>A what-if simulation. A maths breakthrough, P = NP, makes the locks behind online banking easy to crack. <span class="wide-only">Watch 240 simulated people give up cards and cash for swapping goods, silver and gold.</span></p>
+            </div>
+            <div class="hero-actions wide-only"><a class="btn" href="#about">How it works</a></div>
+          </div>
 
-      <section class="charts-grid">
-        <div class="card">
-          <div class="card-header">
-            <h2>1. Settlement Rails (% of Real Trade Volume)</h2>
-            <div class="legend">
-              <span><i class="dot" style="background:var(--fiat)"></i>Digital Fiat</span>
-              <span><i class="dot" style="background:var(--cash)"></i>Cash</span>
-              <span><i class="dot" style="background:var(--barter)"></i>Barter</span>
-              <span><i class="dot" style="background:var(--silver)"></i>Silver</span>
-              <span><i class="dot" style="background:var(--gold)"></i>Gold</span>
+          <ol class="chapters" id="chapters" aria-label="Chapters of the story"></ol>
+
+          <div class="card feature">
+            <div class="feature-main">
+              <div class="feature-text" id="st-text">
+                <p class="eyebrow" id="st-when">Running five years of simulated trade</p>
+                <h2 id="st-title">One moment</h2>
+                <p class="lead" id="st-body">The whole five years are being worked out in your browser. Nothing is sent anywhere.</p>
+                <p class="look" id="st-look"></p>
+                <div class="actions">
+                  <button class="btn btn-primary" id="btn-play" type="button">Play the story</button>
+                  <button class="btn" id="btn-next" type="button">Next chapter</button>
+                </div>
+                <div class="sub-actions">
+                  <label class="check"><input type="checkbox" id="chk-pause" checked /> Pause at each chapter</label>
+                  <button class="link-btn" id="btn-restart" type="button">Start over</button>
+                </div>
+              </div>
+              <div class="feature-art">
+                <canvas id="people" role="img" aria-label="240 people as coloured squares, grouped by region. The colour is how each paid this week."></canvas>
+                <ul class="legend" id="people-legend"></ul>
+                <p class="caption">Each square is one person. The colour is how they mostly paid this week.</p>
+              </div>
+            </div>
+            <div class="ribbon">
+              <div class="ribbon-head">
+                <span>How everything bought was paid for, across the five years</span>
+                <span class="hint">Drag to move through time</span>
+              </div>
+              <canvas id="ribbon" aria-hidden="true"></canvas>
+              <input type="range" id="week-range" class="sr-only" min="0" max="259" step="1" value="0" aria-label="Week of the simulation" />
             </div>
           </div>
-          <canvas id="chart-rails" class="chart"></canvas>
-        </div>
 
-        <div class="card">
-          <div class="card-header">
-            <h2>2. Cryptographic Collapse &amp; Fiat Trust</h2>
-            <div class="legend">
-              <span><i class="dot" style="background:var(--danger)"></i>RSA-2048</span>
-              <span><i class="dot" style="background:var(--purple)"></i>PKI/Clearing</span>
-              <span><i class="dot" style="background:var(--fiat)"></i>Fiat Trust</span>
-              <span><i class="dot" style="background:var(--barter)"></i>PQC</span>
+          <div class="two-col">
+            <div>
+              <section aria-labelledby="h-now">
+                <h3 id="h-now">Right now</h3>
+                <table class="kv" id="now-table">
+                  <thead><tr><th scope="col"></th><th scope="col">Now</th><th scope="col">At the start</th></tr></thead>
+                  <tbody></tbody>
+                </table>
+              </section>
+
+              <section class="below" aria-labelledby="h-how">
+                <h3 id="h-how">How it works</h3>
+                <ol class="steps">
+                  <li>Paying by card or bank transfer is safe because of a digital lock: a maths puzzle that would take today's computers longer than a lifetime to crack.</li>
+                  <li>P = NP is an unsolved maths question. If the answer is yes, and someone finds a practical method, puzzles like that could be solved quickly. Most experts expect the answer to be no. This page asks: what if?</li>
+                  <li>240 simulated people in five regions make, buy and sell goods every week for five years. For each purchase they use whichever way of paying both sides still accept.</li>
+                  <li>When the locks break, payments fail, prices jump and trust in money falls. What you watch is those 240 separate decisions adding up.</li>
+                </ol>
+                <p class="links"><a href="#scenarios">Scenarios</a><a href="#assumptions">Change the assumptions</a><a href="#charts">Charts</a><a href="#about">How far to trust it</a></p>
+              </section>
+            </div>
+            <section aria-labelledby="h-moments">
+              <h3 id="h-moments">Key moments <span class="hint">Pick one to jump there</span></h3>
+              <ol class="moments" id="moments"></ol>
+            </section>
+          </div>
+        </section>
+
+        <!-- ============================ SCENARIOS ============================ -->
+        <section class="view" id="view-scenarios" data-view="scenarios" hidden>
+          <div class="card hero">
+            <div class="thumb" aria-hidden="true">
+              <svg viewBox="0 0 150 104"><g class="hatched"><path d="M75 16 118 36 75 56 32 36z" /><path d="M32 50 75 70l43-20v8L75 78 32 58z" /><path d="M32 68 75 88l43-20v8L75 96 32 76z" /></g></svg>
+            </div>
+            <div class="hero-text">
+              <h1>Scenarios</h1>
+              <p>Five versions of the same story. Each one changes a few assumptions, such as whether the breakthrough is kept secret or how much money central banks print.</p>
             </div>
           </div>
-          <canvas id="chart-crypto" class="chart"></canvas>
-        </div>
+          <div class="card rows" id="scenario-list"></div>
 
-        <div class="card">
-          <div class="card-header">
-            <h2>3. Real GDP &amp; Physical Infrastructure Adaptation</h2>
-            <div class="legend">
-              <span><i class="dot" style="background:var(--accent)"></i>Real GDP (base=100)</span>
-              <span><i class="dot" style="background:var(--gold)"></i>Assay Guilds (%)</span>
-              <span><i class="dot" style="background:var(--barter)"></i>Barter Hubs (%)</span>
+          <section class="below" aria-labelledby="h-compare">
+            <h3 id="h-compare">How the five compare</h3>
+            <p class="prose" id="compare-note"></p>
+            <div class="table-wrap">
+              <table class="grid" id="compare-table"></table>
+            </div>
+          </section>
+        </section>
+
+        <!-- =========================== ASSUMPTIONS =========================== -->
+        <section class="view" id="view-assumptions" data-view="assumptions" hidden>
+          <div class="card hero">
+            <div class="thumb" aria-hidden="true">
+              <svg viewBox="0 0 150 104"><g class="hatched"><rect x="30" y="24" width="90" height="8" rx="2" /><rect x="30" y="48" width="90" height="8" rx="2" /><rect x="30" y="72" width="90" height="8" rx="2" /></g><g class="knobs"><circle cx="92" cy="28" r="8" /><circle cx="56" cy="52" r="8" /><circle cx="104" cy="76" r="8" /></g></svg>
+            </div>
+            <div class="hero-text">
+              <h1>Assumptions</h1>
+              <p>Every number in this model is a guess. Move a slider and the whole five years are run again, so you can see which guesses matter.</p>
+            </div>
+            <div class="hero-actions">
+              <button class="btn" id="btn-dice" type="button">Roll the dice</button>
+              <button class="btn" id="btn-reset" type="button">Reset</button>
             </div>
           </div>
-          <canvas id="chart-gdp" class="chart"></canvas>
-        </div>
+          <div class="assume-layout">
+            <div id="controls"></div>
+            <aside class="card assume-result" aria-labelledby="h-result">
+              <h3 id="h-result">With these settings</h3>
+              <canvas id="mini-ribbon" aria-hidden="true"></canvas>
+              <ul class="legend" id="mini-legend"></ul>
+              <table class="kv" id="result-table"><tbody></tbody></table>
+              <p class="caption" id="result-note"></p>
+              <a class="btn btn-primary" href="#story" id="btn-watch-story">Watch this story</a>
+            </aside>
+          </div>
+        </section>
 
-        <div class="card">
-          <div class="card-header">
-            <h2>4. Gold/Silver Ratio &amp; Metal Purchasing Power</h2>
-            <div class="legend">
-              <span><i class="dot" style="background:var(--gold)"></i>Au/Ag Ratio</span>
-              <span><i class="dot" style="background:var(--silver)"></i>Silver Real Index</span>
-              <span><i class="dot" style="background:var(--danger)"></i>Log10 Fiat Prices</span>
+        <!-- ============================== CHARTS ============================= -->
+        <section class="view" id="view-charts" data-view="charts" hidden>
+          <div class="card hero">
+            <div class="thumb" aria-hidden="true">
+              <svg viewBox="0 0 150 104"><g class="hatched"><rect x="34" y="52" width="16" height="36" rx="2" /><rect x="56" y="30" width="16" height="58" rx="2" /><rect x="78" y="44" width="16" height="44" rx="2" /><rect x="100" y="18" width="16" height="70" rx="2" /></g></svg>
+            </div>
+            <div class="hero-text">
+              <h1>Charts</h1>
+              <p>The same run, one measure at a time. The white line marks the week you are looking at. Drag on any chart to move it.</p>
+            </div>
+            <div class="hero-actions">
+              <button class="btn" id="btn-csv" type="button">Download CSV</button>
+              <button class="btn" id="btn-json" type="button">Download JSON</button>
             </div>
           </div>
-          <canvas id="chart-metals" class="chart"></canvas>
-        </div>
-      </section>
-
-      <section class="bottom-grid">
-        <div class="card">
-          <div class="card-header">
-            <h2>Regional Transition Map (5 Coupled Regions)</h2>
-            <div class="legend">
-              <span>Node color shifts: Fiat &rarr; Crisis &rarr; Metals/Barter</span>
+          <div id="chart-list"></div>
+          <section class="below" aria-labelledby="h-regions">
+            <h3 id="h-regions">Region by region</h3>
+            <div class="table-wrap">
+              <table class="grid" id="region-table"></table>
             </div>
-          </div>
-          <svg id="world-map" viewBox="0 0 600 250"></svg>
-        </div>
+          </section>
+        </section>
 
-        <div class="card">
-          <div class="card-header">
-            <h2>Emergent World Event Timeline</h2>
-            <div class="legend"><span>Click an event to jump to its week</span></div>
+        <!-- ============================== ABOUT ============================== -->
+        <section class="view" id="view-about" data-view="about" hidden>
+          <div class="card hero">
+            <div class="thumb" aria-hidden="true">
+              <svg viewBox="0 0 150 104"><g class="hatched"><path d="M75 14 112 32 75 50 38 32z" /><path d="M38 38 72 55v36L38 74z" /><path d="M112 38 78 55v36l34-17z" /></g></svg>
+            </div>
+            <div class="hero-text">
+              <h1>How it works</h1>
+              <p>What this simulation does, what it assumes, and how far to trust it.</p>
+            </div>
+            <div class="hero-actions"><a class="btn btn-primary" href="#story">Watch the story</a></div>
           </div>
-          <div id="event-feed" class="event-feed"></div>
-        </div>
-      </section>
-    </main>
+
+          <section class="below first" aria-labelledby="h-chain">
+            <h3 id="h-chain">The chain of events</h3>
+            <ol class="flow">
+              <li><b>A fast way to solve hard puzzles</b><span>Someone proves P = NP and turns the proof into a working method.</span></li>
+              <li><b>The locks on online money break</b><span>The codes that protect banking, called RSA, rest on one of those puzzles.</span></li>
+              <li><b>People stop trusting money</b><span>Payments fail, banks freeze, central banks print, prices jump.</span></li>
+              <li><b>Swapping, silver and gold take over</b><span>Trade carries on with things people can hold and check.</span></li>
+            </ol>
+          </section>
+
+          <section class="below" aria-labelledby="h-trust">
+            <h3 id="h-trust">How far to trust it</h3>
+            <ul class="plain">
+              <li><b>The starting point is unlikely.</b> P = NP is an open question and most experts expect the answer to be no. Even a yes might not come with a method fast enough to use.</li>
+              <li><b>Every number is a guess.</b> How fast the tools improve, how people react, how quickly coin-testing shops appear: none of it is measured from the real world.</li>
+              <li><b>The ending is built in.</b> In this model the locks are never repaired and trust in money never comes back, so every run ends without ordinary money, whatever the sliders say. The sliders change how soon it happens and what replaces money.</li>
+              <li><b>Use it to think, not to predict.</b> It shows one chain of events playing out step by step. It is not a forecast and not financial advice.</li>
+            </ul>
+          </section>
+
+          <section class="below" aria-labelledby="h-inside">
+            <h3 id="h-inside">Inside the model</h3>
+            <ol class="steps">
+              <li>240 people live in five regions: a big city, farmland, factory towns, port towns and mining country. Most are households. Some are producers, shopkeepers or coin dealers.</li>
+              <li>Every week each person makes goods (food, fuel, tools or medicine) and tries three times to buy what they are short of.</li>
+              <li>Buyer and seller settle on a way to pay that both accept and the buyer can afford. Small purchases suit silver, big ones suit gold, and a swap needs each side to want what the other has.</li>
+              <li>A person's trust in money falls when a payment fails, when prices jump, and when their neighbours have already given up on it.</li>
+              <li>Silver and gold only move from hand to hand. Trading never creates or destroys them. A little new metal is mined each week.</li>
+              <li>The same world number always gives exactly the same run, so anyone can check a result.</li>
+            </ol>
+          </section>
+
+          <section class="below" aria-labelledby="h-words">
+            <h3 id="h-words">Words used here</h3>
+            <dl class="gloss">
+              <dt>P = NP</dt><dd>A famous unsolved maths question: if an answer to a puzzle is quick to check, is it also quick to find? P = NP means yes. Most experts expect no.</dd>
+              <dt>RSA</dt><dd>The most widely used digital lock. It is safe only because splitting a huge number into its two prime factors takes too long.</dd>
+              <dt>Ordinary money</dt><dd>Rupees, dollars, euros: money that has value because people trust the government and banks behind it. Economists call it fiat money.</dd>
+              <dt>Swapping</dt><dd>Trading goods directly for other goods, with no money in between. Also called barter.</dd>
+              <dt>Coin-testing shop</dt><dd>A place that checks a coin or bar really is silver or gold and stamps it, so strangers can accept it. Also called an assay office.</dd>
+              <dt>Central bank</dt><dd>The institution that issues a country's money and can create more of it.</dd>
+            </dl>
+          </section>
+
+          <section class="below" aria-labelledby="h-run">
+            <h3 id="h-run">Run it yourself</h3>
+            <p class="prose">The project is open source (MIT) and needs only Python 3.10 or newer. Nothing to install.</p>
+<pre><code># this page, on your own computer
+python3 -m pnp_world serve
+
+# the same model in the terminal, with 300 people
+python3 -m pnp_world run --scenario baseline_collapse
+python3 -m pnp_world compare
+python3 -m pnp_world sweep --param cb_money_printing --values 0.1,0.5,0.9 --seeds 5</code></pre>
+            <p class="prose">The page and the terminal run the same model with different random number generators, so their numbers are close but not identical.</p>
+          </section>
+        </section>
+      </main>
+    </div>
   </div>
 
+  <script src="engine.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

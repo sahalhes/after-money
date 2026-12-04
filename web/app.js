@@ -1,1029 +1,1132 @@
-/* P = NP World Simulator — Client-Side Deterministic Agent-Based Engine + Interactive Dashboard
- * Zero dependencies; mirrors the Python `pnp_world` engine so anyone can simulate in-browser
- * or run headless Monte Carlo sweeps via CLI.
+/* pnp-world-sim: page logic.
+ * Turns a run from engine.js into a plain-language story: chapters, a picture of
+ * 240 people, a five-year ribbon, and a few numbers. No dependencies.
  */
-
 (() => {
   "use strict";
 
-  const GOODS = ["food", "energy", "craft", "medicine"];
-  const GOOD_BASE_VALUE = { food: 1.0, energy: 1.25, craft: 1.5, medicine: 2.2 };
-  const RAILS = ["digital_fiat", "cash_fiat", "barter", "silver", "gold"];
+  const E = window.PnpEngine;
+  const $ = (id) => document.getElementById(id);
+  const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+  const cssVar = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
 
-  const PRESETS = {
+  function h(tag, props, ...kids) {
+    const node = document.createElement(tag);
+    if (props) {
+      for (const [k, v] of Object.entries(props)) {
+        if (v == null || v === false) continue;
+        if (k === "class") node.className = v;
+        else if (k === "text") node.textContent = v;
+        else if (k === "style") node.style.cssText = v;
+        else if (k.startsWith("on")) node.addEventListener(k.slice(2), v);
+        else node.setAttribute(k, v === true ? "" : v);
+      }
+    }
+    for (const kid of kids.flat()) if (kid != null && kid !== false) node.append(kid);
+    return node;
+  }
+
+  // ------------------------------------------------------------------ words
+
+  const FONT = getComputedStyle(document.body).fontFamily;
+  const COLORS = {
+    text: cssVar("--text"), muted: cssVar("--muted"), faint: cssVar("--faint"),
+    grid: "#232323", bad: "#f0706a", violet: "#b79cf5",
+  };
+
+  // Ways of paying, indexed by the code the engine stores per person (0 = bought nothing).
+  const PAY = [
+    { key: null, label: "Bought nothing", color: cssVar("--pay-none") },
+    { key: "share_digital_fiat", label: "Card or bank", color: cssVar("--pay-card") },
+    { key: "share_cash_fiat", label: "Cash", color: cssVar("--pay-cash") },
+    { key: "share_barter", label: "Swapping goods", color: cssVar("--pay-swap") },
+    { key: "share_silver", label: "Silver", color: cssVar("--pay-silver") },
+    { key: "share_gold", label: "Gold", color: cssVar("--pay-gold") },
+  ];
+  const STACK = [1, 2, 3, 4, 5];        // bottom to top in every stacked picture
+  const GRID_ORDER = [1, 2, 3, 4, 5, 0];
+
+  const REGION = {
+    metro: { name: "Big city", short: "City" },
+    agri: { name: "Farmland", short: "Farms" },
+    industrial: { name: "Factory towns", short: "Factories" },
+    coastal: { name: "Port towns", short: "Ports" },
+    mining: { name: "Mining country", short: "Mines" },
+  };
+
+  const SCENARIOS = {
     baseline_collapse: {
-      name: "baseline_collapse",
-      label: "Baseline Collapse (Sudden P=NP)",
-      seed: 42, weeks: 260, num_agents: 240, trades_per_agent_per_week: 3,
-      pnp_breakthrough_week: 16, covert_delay_weeks: 0,
-      solver_optimization_rate: 0.28, solver_midpoint_delay: 10.0, max_attack_bits: 384.0,
-      pqc_readiness: 0.15, pqc_resistance_factor: 1.0,
-      cb_money_printing: 0.65, bank_freeze_severity: 0.80,
-      trust_contagion_strength: 0.38, trust_recovery_rate: 0.015,
-      initial_metal_adoption: 0.28, gold_supply_multiplier: 1.0, silver_supply_multiplier: 1.0,
-      weekly_mining_rate: 0.0003, assay_guild_speed: 0.10,
-      barter_network_adaptability: 0.12, gold_hoarding_intensity: 0.65,
+      name: "Sudden shock",
+      blurb: "The breakthrough is published for everyone at once. This is the reference run.",
     },
     quiet_state_exploit: {
-      name: "quiet_state_exploit",
-      label: "Quiet State Exploit (18wk Covert)",
-      seed: 42, weeks: 260, num_agents: 240, trades_per_agent_per_week: 3,
-      pnp_breakthrough_week: 12, covert_delay_weeks: 18,
-      solver_optimization_rate: 0.32, solver_midpoint_delay: 7.0, max_attack_bits: 384.0,
-      pqc_readiness: 0.12, pqc_resistance_factor: 1.0,
-      cb_money_printing: 0.60, bank_freeze_severity: 0.85,
-      trust_contagion_strength: 0.42, trust_recovery_rate: 0.012,
-      initial_metal_adoption: 0.26, gold_supply_multiplier: 1.0, silver_supply_multiplier: 1.0,
-      weekly_mining_rate: 0.0003, assay_guild_speed: 0.10,
-      barter_network_adaptability: 0.11, gold_hoarding_intensity: 0.72,
+      name: "Secret break-ins first",
+      blurb: "Someone uses the method in secret for 18 weeks before it leaks. Everything happens later, and the locks are already broken on the day the world finds out.",
     },
     hyperinflation_bailout: {
-      name: "hyperinflation_bailout",
-      label: "Hyperinflation Bailout (Max Printing)",
-      seed: 42, weeks: 260, num_agents: 240, trades_per_agent_per_week: 3,
-      pnp_breakthrough_week: 16, covert_delay_weeks: 0,
-      solver_optimization_rate: 0.28, solver_midpoint_delay: 10.0, max_attack_bits: 384.0,
-      pqc_readiness: 0.10, pqc_resistance_factor: 0.95,
-      cb_money_printing: 0.95, bank_freeze_severity: 0.75,
-      trust_contagion_strength: 0.48, trust_recovery_rate: 0.010,
-      initial_metal_adoption: 0.28, gold_supply_multiplier: 1.0, silver_supply_multiplier: 1.0,
-      weekly_mining_rate: 0.0003, assay_guild_speed: 0.12,
-      barter_network_adaptability: 0.13, gold_hoarding_intensity: 0.78,
+      name: "Print as much as it takes",
+      blurb: "Central banks flood the system with new money. Prices climb faster. The ending is the same.",
     },
     fast_assay_recovery: {
-      name: "fast_assay_recovery",
-      label: "Fast Assay Guild Recovery",
-      seed: 42, weeks: 260, num_agents: 240, trades_per_agent_per_week: 3,
-      pnp_breakthrough_week: 16, covert_delay_weeks: 0,
-      solver_optimization_rate: 0.28, solver_midpoint_delay: 10.0, max_attack_bits: 384.0,
-      pqc_readiness: 0.15, pqc_resistance_factor: 1.0,
-      cb_money_printing: 0.55, bank_freeze_severity: 0.75,
-      trust_contagion_strength: 0.36, trust_recovery_rate: 0.015,
-      initial_metal_adoption: 0.48, gold_supply_multiplier: 1.35, silver_supply_multiplier: 1.45,
-      weekly_mining_rate: 0.0004, assay_guild_speed: 0.24,
-      barter_network_adaptability: 0.14, gold_hoarding_intensity: 0.45,
+      name: "Ready for coins",
+      blurb: "More people already own silver and gold, and coin-testing shops appear fast. Recovery comes months sooner.",
     },
     high_barter_resilience: {
-      name: "high_barter_resilience",
-      label: "Metal-Scarce / High Barter Resilience",
-      seed: 42, weeks: 260, num_agents: 240, trades_per_agent_per_week: 3,
-      pnp_breakthrough_week: 16, covert_delay_weeks: 0,
-      solver_optimization_rate: 0.28, solver_midpoint_delay: 10.0, max_attack_bits: 384.0,
-      pqc_readiness: 0.15, pqc_resistance_factor: 1.0,
-      cb_money_printing: 0.70, bank_freeze_severity: 0.80,
-      trust_contagion_strength: 0.40, trust_recovery_rate: 0.015,
-      initial_metal_adoption: 0.12, gold_supply_multiplier: 0.55, silver_supply_multiplier: 0.55,
-      weekly_mining_rate: 0.0002, assay_guild_speed: 0.09,
-      barter_network_adaptability: 0.28, gold_hoarding_intensity: 0.75,
+      name: "Hardly any coins",
+      blurb: "Few people own silver or gold, and swap markets organise quickly. A bit more is paid for by swapping, and the slump is a little deeper.",
     },
   };
 
-  function mulberry32(seed) {
-    let a = seed >>> 0;
-    return function () {
-      a |= 0;
-      a = (a + 0x6d2b79f5) | 0;
-      let t = Math.imul(a ^ (a >>> 15), 1 | a);
-      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-    };
-  }
-
-  function sigmoid(x) {
-    if (x >= 35) return 1.0;
-    if (x <= -35) return 0.0;
-    return 1.0 / (1.0 + Math.exp(-x));
-  }
-
-  class RNG {
-    constructor(seed) { this.next = mulberry32(seed); }
-    random() { return this.next(); }
-    uniform(a, b) { return a + (b - a) * this.next(); }
-    choice(arr) { return arr[Math.floor(this.next() * arr.length)]; }
-    gauss(mu, sigma) {
-      let u = 0, v = 0;
-      while (u === 0) u = this.next();
-      while (v === 0) v = this.next();
-      return mu + sigma * Math.sqrt(-2.0 * Math.log(u)) * Math.cos(2.0 * Math.PI * v);
-    }
-    lognorm(mu, sigma) { return Math.exp(this.gauss(mu, sigma)); }
-    weightedChoice(items, weights) {
-      let tot = 0;
-      for (const w of weights) tot += w;
-      let r = this.next() * tot;
-      for (let i = 0; i < items.length; i++) {
-        r -= weights[i];
-        if (r <= 0) return items[i];
-      }
-      return items[items.length - 1];
-    }
-    shuffle(arr) {
-      for (let i = arr.length - 1; i > 0; i--) {
-        const j = Math.floor(this.next() * (i + 1));
-        [arr[i], arr[j]] = [arr[j], arr[i]];
-      }
-      return arr;
-    }
-  }
-
-  function defaultRegions() {
-    return [
-      { id: "metro", name: "Metro Finance", specialty: "medicine", miningShare: 0.0, metalBias: 0.65, fiatBias: 1.75, assay: 0.22, hub: 0.18, x: 130, y: 80 },
-      { id: "agri", name: "Agri Heartland", specialty: "food", miningShare: 0.05, metalBias: 1.05, fiatBias: 0.75, assay: 0.22, hub: 0.18, x: 300, y: 55 },
-      { id: "industrial", name: "Industrial Core", specialty: "craft", miningShare: 0.10, metalBias: 0.90, fiatBias: 1.05, assay: 0.22, hub: 0.18, x: 250, y: 185 },
-      { id: "coastal", name: "Coastal Trade", specialty: "food", miningShare: 0.10, metalBias: 1.20, fiatBias: 1.10, assay: 0.22, hub: 0.18, x: 465, y: 95 },
-      { id: "mining", name: "Mining Frontier", specialty: "energy", miningShare: 0.75, metalBias: 1.60, fiatBias: 0.65, assay: 0.22, hub: 0.18, x: 455, y: 200 },
-    ];
-  }
-
-  class WorldSimEngine {
-    constructor(cfg) {
-      this.cfg = { ...cfg };
-      this.rng = new RNG(cfg.seed);
-      this.regions = defaultRegions();
-      this.regionMap = Object.fromEntries(this.regions.map((r) => [r.id, r]));
-      this.agents = [];
-      this.agentsByRegion = Object.fromEntries(this.regions.map((r) => [r.id, []]));
-      this._initAgents();
-
-      this.initialGold = this.agents.reduce((s, a) => s + a.gold_g, 0);
-      this.initialSilver = this.agents.reduce((s, a) => s + a.silver_g, 0);
-      this.initialFiat = this.agents.reduce((s, a) => s + a.digital_fiat + a.cash_fiat, 0);
-
-      this.fiatPriceIndex = 10.0;
-      this.goldBasketPrice = 8.0;
-      this.silverBasketPrice = 0.10;
-      this.weeklyInflation = 0.0005;
-
-      this.preShockVolumes = [];
-      this.baselineVol = null;
-      this.snapshots = [];
-      this.events = [];
-      this.triggered = new Set();
-      this.currentWeek = 0;
-    }
-
-    _initAgents() {
-      const rWeights = [0.26, 0.22, 0.22, 0.18, 0.12];
-      const roles = ["household", "merchant", "producer", "bullion_dealer"];
-      const roleWeights = [0.56, 0.20, 0.19, 0.05];
-
-      for (let i = 0; i < this.cfg.num_agents; i++) {
-        const reg = this.rng.weightedChoice(this.regions, rWeights);
-        const role = this.rng.weightedChoice(roles, roleWeights);
-        const specialty = (role === "producer" && this.rng.random() < 0.72) ? reg.specialty : this.rng.choice(GOODS);
-
-        let baseFiat = this.rng.lognorm(5.4, 0.55) * reg.fiatBias;
-        if (role === "merchant") baseFiat *= 1.35;
-        if (role === "bullion_dealer") baseFiat *= 1.60;
-        const cashShare = this.rng.uniform(0.06, 0.16);
-
-        const hasMetal = role === "bullion_dealer" || this.rng.random() < this.cfg.initial_metal_adoption;
-        let gold_g = 0, silver_g = 0;
-        if (role === "bullion_dealer") {
-          gold_g = this.rng.uniform(55, 120) * reg.metalBias * this.cfg.gold_supply_multiplier;
-          silver_g = this.rng.uniform(1800, 4200) * reg.metalBias * this.cfg.silver_supply_multiplier;
-        } else if (hasMetal) {
-          gold_g = this.rng.lognorm(1.1, 0.7) * reg.metalBias * this.cfg.gold_supply_multiplier;
-          silver_g = this.rng.lognorm(4.0, 0.75) * reg.metalBias * this.cfg.silver_supply_multiplier;
-        } else {
-          gold_g = (this.rng.random() < 0.20 ? this.rng.uniform(0, 0.6) : 0) * this.cfg.gold_supply_multiplier;
-          silver_g = (this.rng.random() < 0.25 ? this.rng.uniform(0, 14) : 0) * this.cfg.silver_supply_multiplier;
-        }
-
-        const inv = {};
-        for (const g of GOODS) inv[g] = this.rng.uniform(1.5, 4.5);
-        inv[specialty] += this.rng.uniform(4.0, 10.0);
-
-        const ag = {
-          id: i, role, regionId: reg.id, specialty,
-          digital_fiat: baseFiat * (1 - cashShare),
-          cash_fiat: baseFiat * cashShare,
-          gold_g, silver_g, inv,
-          fiat_trust: Math.min(0.99, Math.max(0.75, this.rng.gauss(0.92, 0.04))),
-          threshold: Math.min(0.72, Math.max(0.22, this.rng.gauss(0.46, 0.11))),
-          metal_affinity: Math.min(0.95, Math.max(0.15, this.rng.gauss(hasMetal ? 0.55 : 0.42, 0.15))),
-          neighbors: [], failedFiat: 0, totalFiat: 0,
-        };
-        this.agents.push(ag);
-        this.agentsByRegion[reg.id].push(ag);
-      }
-
-      for (const a of this.agents) {
-        const local = this.agentsByRegion[a.regionId].filter((o) => o.id !== a.id);
-        for (let k = 0; k < Math.min(6, local.length); k++) {
-          a.neighbors.push(this.rng.choice(local).id);
-        }
-        for (let k = 0; k < 2; k++) {
-          const other = this.rng.choice(this.agents);
-          if (other.id !== a.id) a.neighbors.push(other.id);
-        }
-      }
-    }
-
-    evalCrypto(week) {
-      const t0 = this.cfg.pnp_breakthrough_week;
-      const pubWeek = t0 + this.cfg.covert_delay_weeks;
-      const discovered = week >= t0;
-      const isPublic = week >= pubWeek;
-
-      if (!discovered) {
-        return {
-          discovered: false, isPublic: false, attackBits: 0,
-          rsa2048: 1, rsa4096: 1, ecdsa: 1, pqc: 1, pki: 1,
-          clearing: 0.995, covertDrain: 0,
-        };
-      }
-
-      let attackBits;
-      if (!isPublic) {
-        const elapsed = week - t0;
-        attackBits = this.cfg.max_attack_bits * 0.55 *
-          sigmoid(this.cfg.solver_optimization_rate * 0.55 * (elapsed - this.cfg.solver_midpoint_delay * 1.4));
-      } else {
-        const elapsedEff = (week - pubWeek) + this.cfg.covert_delay_weeks * 0.45;
-        attackBits = this.cfg.max_attack_bits *
-          sigmoid(this.cfg.solver_optimization_rate * (elapsedEff - this.cfg.solver_midpoint_delay));
-      }
-
-      const rsa2048 = sigmoid((112.0 - attackBits) / 11.0);
-      const rsa4096 = sigmoid((148.0 - attackBits) / 13.0);
-      const ecdsa = sigmoid((124.0 - attackBits) / 11.5);
-      const pqc = sigmoid((245.0 * this.cfg.pqc_resistance_factor - attackBits) / 20.0);
-      const legacy = 0.55 * rsa2048 + 0.15 * rsa4096 + 0.30 * ecdsa;
-      const pki = (1 - this.cfg.pqc_readiness) * legacy + this.cfg.pqc_readiness * pqc;
-
-      let covertDrain = 0, clearing;
-      if (!isPublic) {
-        covertDrain = Math.max(0, Math.min(1, (1 - rsa2048) * 0.85));
-        clearing = Math.max(0.75, 0.995 - covertDrain * 0.18);
-      } else {
-        const floor = 0.24 - 0.14 * this.cfg.bank_freeze_severity;
-        clearing = Math.max(floor, Math.min(0.995, floor + Math.pow(pki, 1.35) * (1 - floor)));
-      }
-      return { discovered, isPublic, attackBits, rsa2048, rsa4096, ecdsa, pqc, pki, clearing, covertDrain };
-    }
-
-    emitOnce(key, week, category, title, detail) {
-      if (!this.triggered.has(key)) {
-        this.triggered.add(key);
-        this.events.push({ week, category, title, detail });
-      }
-    }
-
-    step() {
-      if (this.currentWeek >= this.cfg.weeks) return null;
-      const week = this.currentWeek++;
-      const crypto = this.evalCrypto(week);
-
-      // 1. Production & mining
-      const meanTrust0 = this.agents.reduce((s, a) => s + a.fiat_trust, 0) / this.agents.length;
-      const meanAdapt0 = this.regions.reduce((s, r) => s + 0.5 * (r.assay + r.hub), 0) / this.regions.length;
-      const payCap = Math.max(crypto.clearing * meanTrust0, 0.30 + 0.62 * meanAdapt0);
-      const supplyFactor = Math.max(0.68, Math.min(1.0, 0.62 + 0.42 * payCap));
-
-      for (const a of this.agents) {
-        if (a.role === "producer") {
-          a.inv[a.specialty] += 3.8 * supplyFactor;
-          a.inv[GOODS[(a.id + 1) % GOODS.length]] += 0.55 * supplyFactor;
-        } else if (a.role === "merchant") {
-          a.inv[a.specialty] += 1.9 * supplyFactor;
-          for (const g of GOODS) a.inv[g] += 0.25 * supplyFactor;
-        } else if (a.role === "bullion_dealer") {
-          a.inv[a.specialty] += 1.4 * supplyFactor;
-        } else {
-          a.inv[a.specialty] += 1.65 * supplyFactor;
-        }
-        for (const g of GOODS) a.inv[g] = Math.max(0, Math.min(40, a.inv[g] - 0.32));
-      }
-
-      if (this.cfg.weekly_mining_rate > 0) {
-        const ng = this.initialGold * this.cfg.weekly_mining_rate;
-        const ns = this.initialSilver * this.cfg.weekly_mining_rate;
-        for (const r of this.regions) {
-          if (r.miningShare <= 0) continue;
-          const loc = this.agentsByRegion[r.id];
-          const recs = loc.filter((a) => a.role === "bullion_dealer" || a.role === "producer");
-          const target = recs.length ? recs : loc;
-          for (const a of target) {
-            a.gold_g += (ng * r.miningShare) / target.length;
-            a.silver_g += (ns * r.miningShare) / target.length;
-          }
-        }
-      }
-
-      // 2. Monetary & banking
-      if (crypto.covertDrain > 0) {
-        for (const a of this.agents) a.digital_fiat *= (1 - 0.012 * crypto.covertDrain);
-      }
-      if (crypto.clearing < 0.90) {
-        const maxW = Math.max(0.02, 0.28 * (1 - 0.85 * this.cfg.bank_freeze_severity));
-        for (const a of this.agents) {
-          if (a.fiat_trust < 0.85 && a.digital_fiat > 1) {
-            const act = Math.min(a.digital_fiat * Math.min(0.35, (0.90 - a.fiat_trust) * 0.5), a.digital_fiat * maxW);
-            a.digital_fiat -= act;
-            a.cash_fiat += act;
-          }
-        }
-      }
-      const crisisP = Math.max(0, 1 - crypto.clearing) * 0.65 + Math.max(0, 0.75 - meanTrust0) * 0.55;
-      if (crisisP > 0.08 && this.cfg.cb_money_printing > 0) {
-        const exp = Math.min(0.14, 0.075 * this.cfg.cb_money_printing * crisisP);
-        for (const a of this.agents) {
-          const st = (a.digital_fiat + a.cash_fiat) * exp * 0.55 + (this.fiatPriceIndex * 1.4 * exp);
-          a.cash_fiat += st * 0.65;
-          a.digital_fiat += st * 0.35;
-        }
-      }
-
-      // 3. Bullion dealers exchange
-      const dealers = this.agents.filter((a) => a.role === "bullion_dealer");
-      if (dealers.length) {
-        for (const a of this.agents) {
-          if (a.role === "bullion_dealer") continue;
-          const stress = (1 - a.fiat_trust) * 0.7 + (1 - crypto.pki) * 0.3;
-          if (stress < 0.12) continue;
-          const locD = dealers.filter((d) => d.regionId === a.regionId);
-          const d = locD.length ? this.rng.choice(locD) : this.rng.choice(dealers);
-          if (d.fiat_trust > 0.22 && a.cash_fiat > this.fiatPriceIndex * 2.0) {
-            const prem = 1.15 + 2.2 * (1 - d.fiat_trust);
-            const spend = Math.min(a.cash_fiat * 0.22, this.fiatPriceIndex * 3.0);
-            const sg = (spend / (this.fiatPriceIndex * prem)) / this.silverBasketPrice;
-            if (d.silver_g > sg * 2.5 && sg > 0.5) {
-              a.cash_fiat -= spend; d.cash_fiat += spend;
-              d.silver_g -= sg; a.silver_g += sg;
-              continue;
-            }
-          }
-          if (a.silver_g < 10.0 && this.rng.random() < 0.30) {
-            let bestG = GOODS[0];
-            for (const g of GOODS) if (a.inv[g] > a.inv[bestG]) bestG = g;
-            if (a.inv[bestG] > 4.2) {
-              const qty = Math.min(1.5, a.inv[bestG] - 3.0);
-              const rv = qty * GOOD_BASE_VALUE[bestG] * 0.85;
-              const sg = rv / this.silverBasketPrice;
-              if (d.silver_g > Math.max(120, sg * 3.0)) {
-                a.inv[bestG] -= qty; d.inv[bestG] += qty;
-                d.silver_g -= sg; a.silver_g += sg;
-              } else {
-                const gg = rv / this.goldBasketPrice;
-                if (d.gold_g > Math.max(15, gg * 3.5)) {
-                  a.inv[bestG] -= qty; d.inv[bestG] += qty;
-                  d.gold_g -= gg; a.gold_g += gg;
-                }
-              }
-            }
-          }
-        }
-      }
-
-      // 4. Trade matching
-      const railVol = { digital_fiat: 0, cash_fiat: 0, barter: 0, silver: 0, gold: 0 };
-      const regRailVol = Object.fromEntries(this.regions.map((r) => [r.id, { digital_fiat: 0, cash_fiat: 0, barter: 0, silver: 0, gold: 0 }]));
-      let completed = 0, attempted = 0;
-      for (const a of this.agents) { a.failedFiat = 0; a.totalFiat = 0; }
-      const order = this.rng.shuffle([...this.agents]);
-
-      for (const buyer of order) {
-        const bReg = this.regionMap[buyer.regionId];
-        for (let t = 0; t < this.cfg.trades_per_agent_per_week; t++) {
-          attempted++;
-          let needed = GOODS[0], minScore = 1e9;
-          for (const g of GOODS) {
-            const sc = buyer.inv[g] + this.rng.uniform(0, 0.8);
-            if (sc < minScore) { minScore = sc; needed = g; }
-          }
-          const isWholesale = (buyer.role !== "household" && this.rng.random() < 0.42) || this.rng.random() < 0.14;
-          const qty = isWholesale ? this.rng.uniform(3.2, 7.5) : this.rng.uniform(0.6, 2.2);
-          const pool = (isWholesale && this.rng.random() < 0.55) ? this.agents : this.agentsByRegion[buyer.regionId];
-          let seller = null;
-          for (let tries = 0; tries < 4; tries++) {
-            const cand = this.rng.choice(pool);
-            if (cand.id !== buyer.id && cand.inv[needed] >= qty) { seller = cand; break; }
-          }
-          if (!seller) continue;
-
-          const rv = qty * GOOD_BASE_VALUE[needed];
-          const sReg = this.regionMap[seller.regionId];
-          const localAssay = 0.5 * (bReg.assay + sReg.assay);
-          const localHub = 0.5 * (bReg.hub + sReg.hub);
-          const rail = this._pickRail(buyer, seller, needed, rv, isWholesale, crypto, localAssay, localHub);
-          if (!rail) continue;
-
-          if (this._execTrade(rail, buyer, seller, needed, qty, rv, crypto, localAssay, localHub)) {
-            completed++;
-            railVol[rail] += rv;
-            regRailVol[buyer.regionId][rail] += rv;
-          }
-        }
-      }
-
-      // 5. Prices
-      const totFiat = this.agents.reduce((s, a) => s + a.digital_fiat + a.cash_fiat, 0);
-      const meanTrust = this.agents.reduce((s, a) => s + a.fiat_trust, 0) / this.agents.length;
-      const targetFiatP = 10.0 * (totFiat / Math.max(1e-6, this.initialFiat)) * Math.pow(0.92 / Math.max(0.06, meanTrust), 1.35);
-      const prevP = this.fiatPriceIndex;
-      const adapt = 0.10 + 0.18 * (1 - meanTrust);
-      this.fiatPriceIndex = prevP * (1 - adapt) + targetFiatP * adapt;
-      this.weeklyInflation = (this.fiatPriceIndex - prevP) / Math.max(1e-6, prevP);
-
-      const totVol = Math.max(1e-6, RAILS.reduce((s, r) => s + railVol[r], 0));
-      const agSh = railVol.silver / totVol;
-      const auSh = railVol.gold / totVol;
-      const flight = Math.max(0, 0.92 - meanTrust);
-      const tAu = 8.0 * (1 + 1.55 * flight + 2.2 * auSh + 0.55 * this.cfg.gold_hoarding_intensity * flight) / Math.pow(this.cfg.gold_supply_multiplier, 0.4);
-      const tAg = 0.10 * (1 + 2.1 * flight + 7.5 * agSh) / Math.pow(this.cfg.silver_supply_multiplier, 0.4);
-      this.goldBasketPrice = this.goldBasketPrice * 0.88 + tAu * 0.12;
-      this.silverBasketPrice = this.silverBasketPrice * 0.88 + tAg * 0.12;
-
-      // 6. Regional institutions
-      const metalSh = agSh + auSh;
-      const bartSh = railVol.barter / totVol;
-      for (const r of this.regions) {
-        const loc = this.agentsByRegion[r.id];
-        const lTrust = loc.reduce((s, a) => s + a.fiat_trust, 0) / Math.max(1, loc.length);
-        const need = Math.max(0, 0.78 - lTrust);
-        if (need > 0.02) {
-          r.assay = Math.min(0.94, r.assay + 0.45 * this.cfg.assay_guild_speed * need * (0.35 + 1.1 * metalSh) * (0.94 - r.assay));
-          r.hub = Math.min(0.88, r.hub + 0.45 * this.cfg.barter_network_adaptability * need * (0.40 + 1.1 * bartSh) * (0.88 - r.hub));
-        }
-      }
-
-      // 7. Trust update
-      const oldT = this.agents.map((a) => a.fiat_trust);
-      const pubShock = crypto.isPublic ? (1 - crypto.pki) : 0;
-      for (const a of this.agents) {
-        const t = oldT[a.id];
-        const failS = a.totalFiat > 0 ? 0.075 * (a.failedFiat / a.totalFiat) : 0;
-        const crypS = 0.024 * Math.pow(pubShock, 1.25);
-        const covS = 0.009 * crypto.covertDrain;
-        const infS = Math.max(0, Math.min(0.08, (this.weeklyInflation - 0.004) * 0.95));
-        let cont = 0;
-        if (a.neighbors.length) {
-          const ab = a.neighbors.filter((nid) => oldT[nid] < 0.45).length / a.neighbors.length;
-          if (ab > a.threshold) cont = this.cfg.trust_contagion_strength * (0.025 + 0.14 * (ab - a.threshold));
-        }
-        const rec = (crypto.pki > 0.82 && this.weeklyInflation < 0.01) ? this.cfg.trust_recovery_rate * (0.92 - t) : 0;
-        a.fiat_trust = Math.max(0.02, Math.min(0.99, t - failS - crypS - covS - infS - cont + rec));
-      }
-
-      // 8. Snapshot
-      const realTot = RAILS.reduce((s, r) => s + railVol[r], 0);
-      if (week < Math.max(4, this.cfg.pnp_breakthrough_week)) {
-        this.preShockVolumes.push(realTot);
-        this.baselineVol = this.preShockVolumes.reduce((a, b) => a + b, 0) / this.preShockVolumes.length;
-      }
-      const baseV = this.baselineVol || Math.max(1, realTot);
-      const shares = Object.fromEntries(RAILS.map((r) => [r, realTot > 1e-9 ? railVol[r] / realTot : 0]));
-      const mTrust = this.agents.reduce((s, a) => s + a.fiat_trust, 0) / this.agents.length;
-
-      const fiatSh = shares.digital_fiat + shares.cash_fiat;
-      const metSh = shares.silver + shares.gold;
-      let phase = "METALLIC_REMONETIZATION";
-      if (!crypto.discovered) phase = "NORMAL_FIAT_DIGITAL";
-      else if (!crypto.isPublic) phase = "COVERT_EXPLOIT_PHASE";
-      else if (crypto.pki > 0.55 && mTrust > 0.65) phase = "PNP_DISCOVERY_SHOCK";
-      else if (fiatSh > 0.45) phase = "RSA_COLLAPSE_AND_FIAT_PANIC";
-      else if ((metSh + shares.barter) >= 0.55 && metSh >= 0.30 && shares.barter >= 0.15) phase = "HYBRID_BARTER_METALS_EQUILIBRIUM";
-      else if (shares.barter > metSh) phase = "BARTER_SCRAMBLE_TRANSITION";
-
-      const mHolders = this.agents.filter((a) => (a.silver_g * this.silverBasketPrice + a.gold_g * this.goldBasketPrice) >= 1.5).length / this.agents.length;
-      const regMetrics = {};
-      for (const r of this.regions) {
-        const loc = this.agentsByRegion[r.id];
-        const rt = Math.max(1e-9, RAILS.reduce((s, k) => s + regRailVol[r.id][k], 0));
-        regMetrics[r.id] = {
-          fiat_trust: loc.reduce((s, a) => s + a.fiat_trust, 0) / Math.max(1, loc.length),
-          assay: r.assay, hub: r.hub,
-          share_fiat: (regRailVol[r.id].digital_fiat + regRailVol[r.id].cash_fiat) / rt,
-          share_barter: regRailVol[r.id].barter / rt,
-          share_metals: (regRailVol[r.id].silver + regRailVol[r.id].gold) / rt,
-        };
-      }
-
-      const snap = {
-        week, phase,
-        attack_bits: crypto.attackBits,
-        rsa_2048_integrity: crypto.rsa2048,
-        ecdsa_integrity: crypto.ecdsa,
-        pqc_integrity: crypto.pqc,
-        pki_integrity: crypto.pki,
-        clearing_uptime: crypto.clearing,
-        mean_fiat_trust: mTrust,
-        fiat_price_index: this.fiatPriceIndex,
-        weekly_inflation_pct: this.weeklyInflation * 100,
-        gold_basket_price: this.goldBasketPrice,
-        silver_basket_price: this.silverBasketPrice,
-        gold_silver_ratio: this.goldBasketPrice / Math.max(1e-6, this.silverBasketPrice),
-        share_digital_fiat: shares.digital_fiat,
-        share_cash_fiat: shares.cash_fiat,
-        share_barter: shares.barter,
-        share_silver: shares.silver,
-        share_gold: shares.gold,
-        real_gdp_index: (realTot / Math.max(1e-9, baseV)) * 100,
-        trade_success_rate: completed / Math.max(1, attempted),
-        mean_assay_trust: this.regions.reduce((s, r) => s + r.assay, 0) / this.regions.length,
-        mean_barter_hub: this.regions.reduce((s, r) => s + r.hub, 0) / this.regions.length,
-        metal_holder_share: mHolders,
-        region_metrics: regMetrics,
-      };
-      this.snapshots.push(snap);
-
-      // Events
-      if (crypto.discovered && !crypto.isPublic) {
-        this.emitOnce("cov", week, "crypto", "Unexplained Bank Reconciliation Anomalies", "Covert constructive P=NP solver silently cracks asymmetric keys.");
-      }
-      if (crypto.isPublic) {
-        this.emitOnce("pub", week, "crypto", "Constructive P = NP Proof Published", "Open-source poly-time SAT solver sparks global cryptographic scramble.");
-      }
-      if (crypto.isPublic && crypto.rsa2048 < 0.50) {
-        this.emitOnce("rsa", week, "crypto", "RSA-2048 Publicly Broken", `Solver reaches ${snap.attack_bits.toFixed(0)} attack bits; TLS root CAs revoked.`);
-      }
-      if (crypto.isPublic && crypto.ecdsa < 0.50) {
-        this.emitOnce("ecdsa", week, "crypto", "ECDSA & Crypto Wallets Compromised", "Digital crypto safe havens collapse alongside RSA.");
-      }
-      if (crypto.isPublic && crypto.clearing < 0.55) {
-        this.emitOnce("clr", week, "monetary", "Digital Clearinghouses Throttle Operations", `Clearing uptime drops to ${(snap.clearing_uptime * 100).toFixed(0)}%; withdrawal caps enforced.`);
-      }
-      if (snap.mean_fiat_trust < 0.50) {
-        this.emitOnce("trust", week, "society", "Fiat Trust Crosses 50% Tipping Point", `Weekly inflation ${snap.weekly_inflation_pct.toFixed(1)}%; social cascade accelerates flight from fiat.`);
-      }
-      if (metSh + shares.barter > 0.50) {
-        this.emitOnce("pf", week, "economy", "Non-Fiat Trade Surpasses 50%", `Barter ${(shares.barter * 100).toFixed(0)}%, Silver ${(shares.silver * 100).toFixed(0)}%, Gold ${(shares.gold * 100).toFixed(0)}%.`);
-      }
-      if (snap.mean_assay_trust > 0.60) {
-        this.emitOnce("assay", week, "economy", "Regional Assay Guilds Standardize Bullion", `Verification trust ${(snap.mean_assay_trust * 100).toFixed(0)}%; Au/Ag ratio ${snap.gold_silver_ratio.toFixed(1)}:1.`);
-      }
-      if (phase === "HYBRID_BARTER_METALS_EQUILIBRIUM" && (snap.mean_assay_trust > 0.55 || snap.mean_barter_hub > 0.55)) {
-        this.emitOnce("eq", week, "economy", "Hybrid Barter + Gold & Silver Equilibrium", `Real GDP stabilizes near ${snap.real_gdp_index.toFixed(1)} (pre-shock=100).`);
-      }
-
-      return snap;
-    }
-
-    _pickRail(buyer, seller, needed, rv, isWholesale, crypto, localAssay, localHub) {
-      const scores = {};
-      const fiatCost = rv * this.fiatPriceIndex;
-      const inflPen = Math.min(0.85, Math.max(0, this.weeklyInflation * 6.5));
-      const minTrust = Math.min(buyer.fiat_trust, seller.fiat_trust);
-
-      if (buyer.digital_fiat >= fiatCost && seller.fiat_trust > 0.16) {
-        const rel = crypto.isPublic ? crypto.clearing : 0.99;
-        const s = 1.18 * seller.fiat_trust * (0.28 + 0.72 * rel) - inflPen * 0.70 + (isWholesale ? 0.14 : 0.10);
-        if (s > 0.14) scores.digital_fiat = s;
-      }
-      if (buyer.cash_fiat >= fiatCost && seller.fiat_trust > 0.14) {
-        const s = 0.98 * seller.fiat_trust - inflPen * 0.85 - (isWholesale ? 0.20 : 0.02);
-        if (s > 0.12) scores.cash_fiat = s;
-      }
-      const agNeed = rv / this.silverBasketPrice;
-      if (buyer.silver_g >= agNeed) {
-        const fit = rv <= 4.5 ? 0.30 : (rv <= 8.0 ? 0.02 : -0.35);
-        const scar = buyer.silver_g < agNeed * 3.0 ? 0.20 : 0;
-        const s = 0.10 + 0.88 * (1 - minTrust) + fit - 0.50 * (1 - localAssay) - scar + 0.10 * buyer.metal_affinity;
-        if (s > 0.14) scores.silver = s;
-      }
-      const auNeed = rv / this.goldBasketPrice;
-      if (buyer.gold_g >= auNeed) {
-        const fit = rv < 3.0 ? -0.65 : (rv < 5.5 ? -0.15 : 0.40);
-        const panicW = Math.max(0, 1 - Math.abs(minTrust - 0.38) * 2.2);
-        const hoard = 0.40 * this.cfg.gold_hoarding_intensity * (0.35 + 0.65 * panicW) * (isWholesale ? 0.45 : 1.0);
-        const scar = buyer.gold_g < auNeed * 3.0 ? 0.22 : 0;
-        const s = 0.08 + 0.86 * (1 - minTrust) + fit - 0.54 * (1 - localAssay) - hoard - scar + 0.12 * buyer.metal_affinity;
-        if (s > 0.14) scores.gold = s;
-      }
-      // Barter offer check
-      let offer = null, bestSellerInv = 1e9;
-      for (const g of GOODS) {
-        if (g === needed) continue;
-        const q = rv / GOOD_BASE_VALUE[g];
-        if (buyer.inv[g] >= q + 0.4 && (seller.inv[g] < 5.5 || this.rng.random() < (0.18 + 0.65 * localHub))) {
-          if (seller.inv[g] < bestSellerInv) { bestSellerInv = seller.inv[g]; offer = g; }
-        }
-      }
-      if (offer) {
-        const s = 0.06 + 0.80 * (1 - minTrust) + 0.33 * localHub +
-          (seller.inv[offer] < 4.5 ? 0.16 : 0) + (buyer.inv[offer] > 8.5 ? 0.06 : 0) +
-          (isWholesale ? -0.10 : 0.08) - (buyer.regionId !== seller.regionId ? 0.28 : 0) - 0.08;
-        if (s > 0.12) scores.barter = s;
-      }
-      let bestRail = null, bestVal = -1e9;
-      for (const [k, v] of Object.entries(scores)) {
-        const nv = v + this.rng.uniform(-0.12, 0.12);
-        if (nv > bestVal) { bestVal = nv; bestRail = k; }
-      }
-      return bestRail;
-    }
-
-    _execTrade(rail, buyer, seller, needed, qty, rv, crypto, localAssay, localHub) {
-      const cross = buyer.regionId !== seller.regionId;
-      if (rail === "digital_fiat") {
-        buyer.totalFiat++; seller.totalFiat++;
-        if (this.rng.random() > crypto.clearing) { buyer.failedFiat++; seller.failedFiat++; return false; }
-        const cost = rv * this.fiatPriceIndex;
-        if (buyer.digital_fiat < cost) return false;
-        buyer.digital_fiat -= cost; seller.digital_fiat += cost;
-      } else if (rail === "cash_fiat") {
-        buyer.totalFiat++;
-        if (this.rng.random() < (cross ? 0.14 : 0.03)) return false;
-        const cost = rv * this.fiatPriceIndex;
-        if (buyer.cash_fiat < cost) return false;
-        buyer.cash_fiat -= cost; seller.cash_fiat += cost;
-      } else if (rail === "silver") {
-        if (this.rng.random() < 0.12 + 0.38 * (1 - localAssay) + (cross ? 0.12 : 0)) return false;
-        const g = rv / this.silverBasketPrice;
-        if (buyer.silver_g < g) return false;
-        buyer.silver_g -= g; seller.silver_g += g;
-      } else if (rail === "gold") {
-        if (this.rng.random() < 0.10 + 0.42 * (1 - localAssay) + (cross ? 0.08 : 0)) return false;
-        const g = rv / this.goldBasketPrice;
-        if (buyer.gold_g < g) return false;
-        buyer.gold_g -= g; seller.gold_g += g;
-      } else if (rail === "barter") {
-        if (this.rng.random() < 0.18 + 0.44 * (1 - localHub) + (cross ? 0.20 : 0)) return false;
-        let offer = null, bestSurp = -1;
-        for (const g of GOODS) {
-          if (g === needed) continue;
-          const q = rv / GOOD_BASE_VALUE[g];
-          const surp = buyer.inv[g] - q;
-          if (surp >= 0.35 && surp > bestSurp) { bestSurp = surp; offer = g; }
-        }
-        if (!offer) return false;
-        const q = rv / GOOD_BASE_VALUE[offer];
-        buyer.inv[offer] -= q; seller.inv[offer] += q;
-      }
-      seller.inv[needed] -= qty;
-      buyer.inv[needed] += qty;
-      return true;
-    }
-  }
-
-  // ==================== UI & Rendering ====================
-  const CONTROL_KEYS = [
-    "pnp_breakthrough_week", "covert_delay_weeks", "solver_optimization_rate", "pqc_readiness",
-    "cb_money_printing", "bank_freeze_severity", "trust_contagion_strength",
-    "initial_metal_adoption", "assay_guild_speed", "barter_network_adaptability",
-    "gold_hoarding_intensity", "seed",
+  const CHAPTERS = [
+    { id: "normal", name: "Normal life" },
+    { id: "breakthrough", name: "The breakthrough" },
+    { id: "locks", name: "The locks break" },
+    { id: "panic", name: "Trust collapses" },
+    { id: "newnormal", name: "A new normal" },
   ];
 
-  let activeCfg = { ...PRESETS.baseline_collapse };
-  let sim = null;
-  let playing = false;
-  let timer = null;
-  let viewWeek = 0;
+  const speedWords = (t) => (t < 0.2 ? "very slowly" : t < 0.4 ? "slowly" : t < 0.6 ? "at a steady pace" : t < 0.8 ? "quickly" : "very quickly");
+  const three = (a, b, c) => (t) => (t < 0.34 ? a : t < 0.67 ? b : c);
 
-  const $ = (id) => document.getElementById(id);
+  const CONTROL_GROUPS = [
+    {
+      title: "When things happen",
+      controls: [
+        { key: "pnp_breakthrough_week", min: 4, max: 60, step: 1,
+          label: "When does the breakthrough happen?",
+          help: "Moves the whole story earlier or later.",
+          show: (v) => `week ${v}`, ends: ["sooner", "later"] },
+        { key: "covert_delay_weeks", min: 0, max: 40, step: 1,
+          label: "How long is it kept secret?",
+          help: "Someone uses the method in secret first and quietly takes money from banks. With a long secret, the locks are already broken on the day the world finds out.",
+          show: (v) => (v === 0 ? "published at once" : `${v} weeks`), ends: ["no secret", "40 weeks"] },
+        { key: "solver_midpoint_delay", min: 4, max: 30, step: 1,
+          label: "How long until the cracking tools are fast enough?",
+          help: "The first tools are slow. This is how long they take to break the main lock once the method is public. Time spent improving them in secret counts.",
+          show: (v, t, cfg) => {
+            const w = E.weeksUntilLocksBreak({ ...cfg, solver_midpoint_delay: v });
+            return w == null ? "never" : w === 0 ? "ready on day one" : `about ${plural(w, "week")}`;
+          },
+          ends: ["days", "half a year"] },
+      ],
+    },
+    {
+      title: "What replaces money",
+      controls: [
+        { key: "initial_metal_adoption", min: 0.05, max: 0.70, step: 0.01,
+          label: "How many people already have savings in silver or gold?",
+          help: "More coin owners means a shallower slump.",
+          show: (v) => `${Math.round(v * 100)} in 100`, ends: ["few", "most"] },
+        { key: "assay_guild_speed", min: 0.03, max: 0.35, step: 0.01,
+          label: "How quickly do coin-testing shops appear?",
+          help: "Shops that test and stamp metal, so a stranger can trust a coin. The faster they appear, the sooner trade recovers.",
+          show: (v, t) => speedWords(t), ends: ["slowly", "quickly"] },
+        { key: "barter_network_adaptability", min: 0.03, max: 0.35, step: 0.01,
+          label: "How quickly do swap markets get organised?",
+          help: "Local markets and tally books that make swapping goods easier. If they are slow to appear, less ends up being paid for by swapping.",
+          show: (v, t) => speedWords(t), ends: ["slowly", "quickly"] },
+      ],
+    },
+    {
+      title: "Five settings that barely change the outcome",
+      folded: true,
+      note: "Each was tested from its lowest to its highest value. The depth of the slump and the final mix moved by a couple of points at most, about the same as luck.",
+      controls: [
+        { key: "cb_money_printing", min: 0, max: 1, step: 0.05,
+          label: "How much money do central banks print?",
+          help: "Changes how fast the old money loses value: prices are roughly 40 times higher after a year with no printing, and thousands of times higher with the most. It does not change what replaces money.",
+          show: (v, t) => (t < 0.05 ? "none" : t < 0.35 ? "a little" : t < 0.65 ? "a fair amount" : t < 0.9 ? "a lot" : "the most"), ends: ["none", "the most"] },
+        { key: "bank_freeze_severity", min: 0.1, max: 1, step: 0.05,
+          label: "How strictly do banks limit withdrawals?",
+          help: "Stricter limits leave more people unable to pay for a few weeks.",
+          show: (v, t) => three("loosely", "firmly", "very strictly")(t), ends: ["loosely", "strictly"] },
+        { key: "trust_contagion_strength", min: 0.1, max: 0.8, step: 0.02,
+          label: "How much do people copy their neighbours?",
+          help: "Everyone is hit by the same failed payments and price jumps at the same time, so copying neighbours adds almost nothing here.",
+          show: (v, t) => three("a little", "somewhat", "a lot")(t), ends: ["a little", "a lot"] },
+        { key: "pqc_readiness", min: 0, max: 0.9, step: 0.05,
+          label: "How many banks already use newer locks?",
+          help: "Newer, so-called post-quantum locks last a few weeks longer. With nearly every bank on them the collapse starts about a month later. They break too.",
+          show: (v) => `${Math.round(v * 100)} in 100`, ends: ["none", "nearly all"] },
+        { key: "gold_hoarding_intensity", min: 0.1, max: 0.95, step: 0.05,
+          label: "How tightly do people hold on to their gold?",
+          help: "Hoarders pay with silver or swap instead. The overall mix barely moves.",
+          show: (v, t) => three("loosely", "fairly tightly", "very tightly")(t), ends: ["loosely", "tightly"] },
+      ],
+    },
+  ];
+  const ALL_CONTROLS = CONTROL_GROUPS.flatMap((g) => g.controls);
 
-  function initUI() {
-    const sel = $("preset-select");
-    for (const [k, p] of Object.entries(PRESETS)) {
-      const opt = document.createElement("option");
-      opt.value = k; opt.textContent = p.label;
-      sel.appendChild(opt);
-    }
-    sel.addEventListener("change", () => {
-      activeCfg = { ...PRESETS[sel.value] };
-      syncControlsFromCfg();
-      resetSim(true);
+  // ---------------------------------------------------------------- numbers
+
+  const WEEKS_PER_MONTH = 52 / 12;
+  const monthOf = (week) => Math.round(week / WEEKS_PER_MONTH);
+  const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
+  const pct = (x) => `${Math.round(x * 100)}%`;
+  const inHundred = (x) => `${Math.round(x * 100)} in 100`;
+  const fiatShare = (s) => s.share_digital_fiat + s.share_cash_fiat;
+
+  function whenShort(week) {
+    if (week == null) return "Not reached";
+    if (week <= 0) return "Start";
+    const m = monthOf(week);
+    return m < 1 ? `Week ${week}` : `Month ${m}`;
+  }
+
+  function elapsed(week) {
+    if (week <= 0) return "the start";
+    const m = monthOf(week);
+    if (m < 1) return `${plural(week, "week")} in`;
+    if (m < 12) return `${plural(m, "month")} in`;
+    const y = Math.floor(m / 12), r = m % 12;
+    return `${plural(y, "year")}${r ? ` ${plural(r, "month")}` : ""} in`;
+  }
+
+  function times(x) {
+    if (x < 9.95) return `${x.toFixed(1)}×`;
+    if (x < 1e6) return `${Math.round(x).toLocaleString("en")}×`;
+    if (x < 1e9) return `${(x / 1e6).toFixed(x < 1e7 ? 1 : 0)} million×`;
+    return "over a billion×";
+  }
+
+  // ------------------------------------------------------------------ state
+
+  const VIEWS = ["story", "scenarios", "assumptions", "charts", "about"];
+  const state = {
+    presetKey: "baseline_collapse",
+    cfg: { ...E.PRESETS.baseline_collapse },
+    run: null,
+    week: 0,
+    playing: false,
+    timer: null,
+    pauseAtChapters: true,
+    view: "story",
+    compare: {},
+    compareBusy: false,
+  };
+
+  const lastWeek = () => state.run.snapshots.length - 1;
+
+  function isPresetDefault(cfg, key) {
+    const p = E.PRESETS[key];
+    return Object.keys(p).every((k) => k === "seed" || p[k] === cfg[k]);
+  }
+
+  /** Everything the page derives from a finished run. */
+  function derive(run) {
+    const n = run.snapshots.length;
+    const starts = run.summary.stages.map((s) => s.start);
+    run.chapters = CHAPTERS.map((c, i) => ({ ...c, index: i, start: starts[i], reached: starts[i] != null }));
+    run.chapters.forEach((c, i) => {
+      const next = run.chapters.slice(i + 1).find((x) => x.reached);
+      c.end = next ? next.start : n;
     });
 
-    for (const key of CONTROL_KEYS) {
-      const el = $(`ctrl-${key}`);
-      el.addEventListener("input", () => {
-        activeCfg[key] = parseFloat(el.value);
-        $(`val-${key}`).textContent = el.value;
+    run.byRegion = {};
+    for (const r of run.regions) run.byRegion[r.id] = [];
+    for (const p of run.people) run.byRegion[p.region].push(p.id);
+
+    // Four-week average of buying and selling, so one noisy week does not jump out.
+    run.gdp4 = run.snapshots.map((_, i) => {
+      let s = 0, c = 0;
+      for (let j = Math.max(0, i - 3); j <= i; j++) { s += run.snapshots[j].real_gdp_index; c++; }
+      return s / c;
+    });
+
+    run.moments = [];
+    for (const ev of run.events) {
+      const copy = momentCopy(ev, run);
+      if (copy) run.moments.push({ week: ev.week, title: copy[0], detail: copy[1] });
+    }
+    const settled = run.chapters[4];
+    if (settled.reached) {
+      run.moments.push({
+        week: settled.start,
+        title: "Trade settles into a new normal",
+        detail: `Buying and selling is back to about ${Math.round(run.gdp4[settled.start])}% of normal.`,
       });
-      el.addEventListener("change", () => resetSim(true));
     }
-
-    $("btn-play").addEventListener("click", togglePlay);
-    $("btn-step").addEventListener("click", () => { pause(); stepOnce(); });
-    $("btn-instant").addEventListener("click", () => { pause(); runAll(); });
-    $("btn-reset").addEventListener("click", () => resetSim(false));
-    $("btn-export-json").addEventListener("click", exportJSON);
-    $("btn-export-csv").addEventListener("click", exportCSV);
-
-    $("week-scrubber").addEventListener("input", (e) => {
-      pause();
-      const idx = Math.min(parseInt(e.target.value, 10), Math.max(0, sim.snapshots.length - 1));
-      viewWeek = idx;
-      renderAll();
-    });
-
-    window.addEventListener("resize", renderAll);
-    syncControlsFromCfg();
-    resetSim(true);
+    run.moments.sort((a, b) => a.week - b.week);
+    return run;
   }
 
-  function syncControlsFromCfg() {
-    for (const key of CONTROL_KEYS) {
-      const el = $(`ctrl-${key}`);
-      el.value = activeCfg[key];
-      $(`val-${key}`).textContent = activeCfg[key];
-    }
+  function chapterAt(week) {
+    let cur = state.run.chapters[0];
+    for (const c of state.run.chapters) if (c.reached && c.start <= week) cur = c;
+    return cur;
   }
 
-  function resetSim(runImmediately) {
-    pause();
-    sim = new WorldSimEngine(activeCfg);
-    viewWeek = 0;
-    if (runImmediately) {
-      runAll();
-    } else {
-      sim.step();
-      renderAll();
-    }
-  }
-
-  function runAll() {
-    while (sim.currentWeek < sim.cfg.weeks) sim.step();
-    viewWeek = sim.snapshots.length - 1;
-    renderAll();
-  }
-
-  function stepOnce() {
-    if (sim.currentWeek < sim.cfg.weeks) {
-      sim.step();
-      viewWeek = sim.snapshots.length - 1;
-      renderAll();
-    }
-  }
-
-  function togglePlay() {
-    if (playing) { pause(); return; }
-    if (sim.currentWeek >= sim.cfg.weeks) {
-      sim = new WorldSimEngine(activeCfg);
-      viewWeek = 0;
-    }
-    playing = true;
-    $("btn-play").textContent = "Pause";
-    timer = setInterval(() => {
-      for (let k = 0; k < 2; k++) {
-        if (sim.currentWeek < sim.cfg.weeks) sim.step();
+  function chapterCopy(ch, run) {
+    const cfg = run.cfg, s = run.summary;
+    const secret = cfg.covert_delay_weeks > 0;
+    switch (ch.id) {
+      case "normal":
+        return {
+          title: "Normal life",
+          body: "Almost everything is paid for by card, phone or bank transfer. Every one of those payments is protected by a digital lock: a maths puzzle so hard that no computer could crack it in a lifetime.",
+          look: "Nearly every square is blue. People pay by card or bank.",
+        };
+      case "breakthrough":
+        if (secret) {
+          return {
+            title: "A secret breakthrough",
+            body: `Someone finds a fast way to solve exactly that kind of puzzle and keeps it secret for ${cfg.covert_delay_weeks} weeks. They quietly open bank locks and money goes missing. Nobody outside knows why.`,
+            look: "Still mostly blue. Balances are quietly shrinking.",
+          };
+        }
+        return {
+          title: "The breakthrough",
+          body: "A researcher publishes a fast way to solve exactly that kind of puzzle. That is what a practical P = NP result would mean. The first tools built on it are slow, so for a few weeks nothing seems to change.",
+          look: "Still blue. Nothing has changed yet.",
+        };
+      case "locks": {
+        const alreadyBroken = secret && s.week_locks_broken != null && s.week_public >= s.week_locks_broken;
+        return {
+          title: "The locks break",
+          body: `${alreadyBroken ? "The secret is out, and the tools are already fast enough" : "The tools are now fast enough"} to open the locks that banks and websites use. A fake payment looks exactly like a real one, so banks block transfers and limit withdrawals. Cards stop working and people rush to paper cash.`,
+          look: "Blue turns green as people switch to cash. Hollow squares are people who bought nothing this week.",
+        };
       }
-      viewWeek = sim.snapshots.length - 1;
-      renderAll();
-      if (sim.currentWeek >= sim.cfg.weeks) pause();
-    }, 45);
+      case "panic":
+        return {
+          title: "Trust in money collapses",
+          body: `People rush to spend money before it loses more value, and central banks print extra to keep things running. Prices start jumping every week, so sellers stop accepting money at all. With no trusted way to pay, trade falls to about ${Math.round(s.trough_gdp / 5) * 5}% of normal.`,
+          look: "Blue and green vanish. Orange spreads first: with no easy way to check that a coin is real, most people swap goods. Silver and gold spread as coin-testing shops appear.",
+        };
+      default:
+        return {
+          title: "Swapping, silver and gold take over",
+          body: `Trade recovers without ordinary money. Silver pays for everyday shopping, gold for big purchases, and people swap goods directly for the rest. Buying and selling settles at about ${Math.round(s.final_gdp)}% of what it was before.`,
+          look: "No blue or green is left. The mix shifts a little from week to week, but this is how people pay now.",
+        };
+    }
+  }
+
+  function momentCopy(ev, run) {
+    const secret = run.cfg.covert_delay_weeks > 0;
+    const d = ev.data;
+    switch (ev.key) {
+      case "secret_use":
+        return ["Someone starts using the method in secret", "Money begins to go missing from banks. Nobody outside knows why."];
+      case "published":
+        return secret
+          ? ["The secret method leaks", "Now anyone can build tools that open the locks on online money."]
+          : ["The breakthrough is published", "A fast way to solve 'impossible' puzzles is public. Online money relies on those puzzles being hard."];
+      case "locks_broken":
+        return ["The main lock on the internet is broken", "The lock most banks and websites rely on, called RSA, can now be opened."];
+      case "wallets_broken":
+        return ["Bitcoin-style money is broken too", "Digital coins use a similar lock, so they are no escape."];
+      case "banks_limit":
+        return ["Banks block payments and limit withdrawals", `Only about ${Math.round(d.paymentsWorking * 100)} in 100 online payments still go through.`];
+      case "money_minority":
+        return ["Most trade no longer uses money", `Of everything bought: swapping ${pct(d.barter)}, silver ${pct(d.silver)}, gold ${pct(d.gold)}.`];
+      case "trust_lost":
+        return ["Most people have stopped trusting money", `Prices are rising about ${Math.round(d.weeklyInflationPct)}% a week.`];
+      case "coin_shops":
+        return ["Coin-testing shops are part of everyday life", "Tested, stamped silver and gold is now easy to spend with strangers."];
+      default:
+        return null;
+    }
+  }
+
+  // ---------------------------------------------------------------- drawing
+
+  function fit(canvas) {
+    const w = canvas.clientWidth, hgt = canvas.clientHeight;
+    if (!w || !hgt) return null;
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const pw = Math.round(w * dpr), ph = Math.round(hgt * dpr);
+    if (canvas.width !== pw || canvas.height !== ph) { canvas.width = pw; canvas.height = ph; }
+    const ctx = canvas.getContext("2d");
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, w, hgt);
+    return { ctx, w, h: hgt };
+  }
+
+  function square(ctx, x, y, size, r) {
+    ctx.beginPath();
+    if (ctx.roundRect) ctx.roundRect(x, y, size, size, r);
+    else ctx.rect(x, y, size, size);
+  }
+
+  /** 240 people as squares: one stack per region, coloured by how each paid this week. */
+  function drawPeople(canvas, run, week) {
+    const c = fit(canvas);
+    if (!c) return;
+    const { ctx, w, h: H } = c;
+    const pay = run.pay[week];
+    const regions = run.regions;
+    const cols = 5, labelH = 26;
+    const maxRows = Math.max(...regions.map((r) => Math.ceil(r.count / cols)));
+    const gap = clamp(Math.round(w * 0.05), 10, 34);
+    const pitch = Math.max(4, Math.min(
+      20,
+      Math.floor((w - gap * (regions.length - 1)) / (regions.length * cols)),
+      Math.floor((H - labelH) / maxRows),
+    ));
+    const inset = Math.max(1, Math.round(pitch * 0.22));
+    const size = pitch - inset;
+    const blockW = cols * pitch - inset;
+    const totalW = regions.length * blockW + (regions.length - 1) * gap;
+    const left = Math.round((w - totalW) / 2);
+    const bottom = Math.round((H - labelH - maxRows * pitch) / 2) + maxRows * pitch;
+
+    ctx.font = `13px ${FONT}`;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "alphabetic";
+    regions.forEach((r, ri) => {
+      const bx = left + ri * (blockW + gap);
+      const counts = [0, 0, 0, 0, 0, 0];
+      for (const id of run.byRegion[r.id]) counts[pay[id]]++;
+      let k = 0;
+      for (const code of GRID_ORDER) {
+        for (let j = 0; j < counts[code]; j++, k++) {
+          const x = bx + (k % cols) * pitch;
+          const y = bottom - (Math.floor(k / cols) + 1) * pitch + inset;
+          if (code === 0) {
+            ctx.strokeStyle = PAY[0].color;
+            ctx.lineWidth = 1;
+            ctx.strokeRect(x + 0.5, y + 0.5, size - 1, size - 1);
+          } else {
+            ctx.fillStyle = PAY[code].color;
+            square(ctx, x, y, size, Math.min(2.5, size / 4));
+            ctx.fill();
+          }
+        }
+      }
+      ctx.fillStyle = COLORS.muted;
+      ctx.fillText(REGION[r.id].short, bx + blockW / 2, bottom + 19);
+    });
+  }
+
+  /** One chart over the five years. def.type is "stack" (ways of paying) or "lines". */
+  function drawChart(canvas, run, week, def) {
+    const c = fit(canvas);
+    if (!c) return;
+    const { ctx, w, h: H } = c;
+    const snaps = run.snapshots, n = snaps.length;
+    const axis = def.axis !== false;
+    const yMax = typeof def.yMax === "function" ? def.yMax(run) : (def.yMax || 1);
+    const ticks = axis ? (typeof def.ticks === "function" ? def.ticks(yMax) : def.ticks) : [];
+    ctx.font = `13px ${FONT}`;
+    // Leave exactly enough room on the left for the widest axis label.
+    const padL = axis ? Math.ceil(Math.max(...ticks.map(([, label]) => ctx.measureText(label).width))) + 14 : 0;
+    const padR = axis ? 10 : 0;
+    const padT = def.chapterTicks ? 22 : 10;
+    const padB = def.years === false ? 2 : 22;
+    const x0 = padL, x1 = w - padR, y0 = padT, y1 = H - padB;
+    const X = (i) => x0 + (i / (n - 1)) * (x1 - x0);
+    const Y = (v) => y1 - (clamp(v, 0, yMax) / yMax) * (y1 - y0);
+    const cx = week == null ? x1 : X(week);
+    canvas._geom = { x0, x1, n };
+
+    if (axis) {
+      ctx.textAlign = "right";
+      ctx.textBaseline = "middle";
+      for (const [v, label] of ticks) {
+        const y = Math.round(Y(v)) + 0.5;
+        ctx.strokeStyle = COLORS.grid;
+        ctx.lineWidth = 1;
+        ctx.beginPath(); ctx.moveTo(x0, y); ctx.lineTo(x1, y); ctx.stroke();
+        ctx.fillStyle = COLORS.faint;
+        ctx.fillText(label, x0 - 8, y);
+      }
+    }
+
+    if (def.years !== false) {
+      ctx.fillStyle = COLORS.faint;
+      ctx.textBaseline = "alphabetic";
+      for (let yr = 0; yr * 52 <= n; yr++) {
+        const i = Math.min(n - 1, yr * 52);
+        ctx.textAlign = yr === 0 ? "left" : (i === n - 1 ? "right" : "center");
+        ctx.fillText(yr === 0 ? "Start" : (x1 - x0 < 380 ? `Yr ${yr}` : `Year ${yr}`), X(i), H - 5);
+      }
+    }
+
+    if (def.type === "stack") {
+      // Draw each layer as the whole area under its top edge, top layer first: no seams.
+      const tops = STACK.map(() => new Float64Array(n));
+      for (let i = 0; i < n; i++) {
+        let acc = 0;
+        STACK.forEach((code, k) => { acc += snaps[i][PAY[code].key]; tops[k][i] = acc; });
+      }
+      for (let k = STACK.length - 1; k >= 0; k--) {
+        ctx.fillStyle = PAY[STACK[k]].color;
+        ctx.beginPath();
+        ctx.moveTo(X(0), y1);
+        for (let i = 0; i < n; i++) ctx.lineTo(X(i), Y(tops[k][i] * yMax));
+        ctx.lineTo(X(n - 1), y1);
+        ctx.closePath();
+        ctx.fill();
+      }
+      if (week != null && cx < x1) {
+        ctx.fillStyle = "rgba(8, 8, 8, 0.42)";   // the weeks that have not happened yet
+        ctx.fillRect(cx, y0 - 1, x1 - cx, y1 - y0 + 2);
+      }
+
+      if (def.bandLabels) {
+        ctx.font = `600 13px ${FONT}`;
+        ctx.textAlign = "left";
+        ctx.textBaseline = "middle";
+        const put = (code, text, i0, i1, x, align) => {
+          const k = STACK.indexOf(code);
+          let lo = 0, hi = 0;
+          for (let i = i0; i <= i1; i++) { lo += k ? tops[k - 1][i] : 0; hi += tops[k][i]; }
+          lo /= (i1 - i0 + 1); hi /= (i1 - i0 + 1);
+          if ((hi - lo) * (y1 - y0) < 22) return;
+          const tw = ctx.measureText(text).width;
+          const xa = align === "right" ? x - tw : x;
+          if (xa < x0 || xa + tw > x1) return;
+          ctx.fillStyle = cx >= xa + tw / 2 ? "#0a0a0a" : "#f5f5f5";
+          ctx.fillText(text, xa, Y(((lo + hi) / 2) * yMax));
+        };
+        // Name the blue block only if the name fits inside it.
+        let cardEnds = 0;
+        while (cardEnds < n - 1 && snaps[cardEnds].share_digital_fiat > 0.5) cardEnds++;
+        const room = X(cardEnds) - x0 - 14;
+        const cardName = [PAY[1].label, "Card"].find((t) => ctx.measureText(t).width <= room);
+        if (cardName && cardEnds > 2) put(1, cardName, 1, Math.min(8, cardEnds - 1), x0 + 10, "left");
+        for (const code of [3, 4, 5]) put(code, PAY[code].label, Math.max(0, n - 30), n - 1, x1 - 10, "right");
+      }
+    } else {
+      const trace = (s) => {
+        ctx.strokeStyle = s.color;
+        ctx.lineWidth = s.width || 2;
+        ctx.lineJoin = "round";
+        ctx.beginPath();
+        for (let i = 0; i < n; i++) {
+          const x = X(i), y = Y(s.fn(snaps[i], run, i));
+          if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+        }
+        ctx.stroke();
+      };
+      ctx.save();
+      ctx.globalAlpha = 0.32;
+      def.series.forEach(trace);
+      ctx.restore();
+      ctx.save();
+      ctx.beginPath(); ctx.rect(x0, 0, Math.max(0, cx - x0) + 1, H); ctx.clip();
+      def.series.forEach(trace);
+      ctx.restore();
+      if (week != null) {
+        for (const s of def.series) {
+          ctx.fillStyle = s.color;
+          ctx.beginPath(); ctx.arc(cx, Y(s.fn(snaps[week], run, week)), 3.5, 0, Math.PI * 2); ctx.fill();
+        }
+      }
+    }
+
+    if (def.chapterTicks) {
+      const cur = week == null ? -1 : chapterAt(week).index;
+      let lastRight = -99;
+      ctx.font = `600 13px ${FONT}`;
+      ctx.textAlign = "left";
+      ctx.textBaseline = "alphabetic";
+      for (const ch of run.chapters) {
+        if (!ch.reached) continue;
+        const x = Math.round(X(ch.start));
+        const label = String(ch.index + 1);
+        const tw = ctx.measureText(label).width;
+        // Chapters a few weeks apart sit almost on top of each other: nudge the
+        // number right so all five stay readable. The tick keeps its true place.
+        const lx = Math.min(Math.max(x, lastRight + 3), x1 - tw);
+        ctx.fillStyle = ch.index === cur ? COLORS.text : COLORS.faint;
+        ctx.fillRect(x, y0 - 6, 1.5, 5);
+        ctx.fillText(label, lx, y0 - 9);
+        lastRight = lx + tw;
+      }
+    }
+
+    if (week != null) {
+      ctx.strokeStyle = "#ffffff";
+      ctx.lineWidth = 1.5;
+      ctx.beginPath(); ctx.moveTo(cx, y0 - 2); ctx.lineTo(cx, y1 + 1); ctx.stroke();
+      if (def.type === "stack") {
+        ctx.fillStyle = "#ffffff";
+        ctx.beginPath(); ctx.arc(cx, y0 - 2, 4, 0, Math.PI * 2); ctx.fill();
+      }
+    }
+  }
+
+  const RIBBON = { type: "stack", axis: false, chapterTicks: true, bandLabels: true };
+  const MINI_RIBBON = { type: "stack", axis: false };
+
+  const share = (v) => `${Math.round(v * 100)} in 100`;
+  const CHARTS = [
+    {
+      id: "pay", type: "stack", chapterTicks: true,
+      title: "Money gives way to swapping, silver and gold",
+      note: "Share of everything bought each week, by how it was paid for. The small numbers along the top mark where each chapter of the story starts.",
+      ticks: [[0, "0%"], [0.5, "50%"], [1, "100%"]],
+      legend: STACK.map((code) => ({ label: PAY[code].label, color: PAY[code].color, value: (s) => pct(s[PAY[code].key]) })),
+    },
+    {
+      id: "locks", type: "lines",
+      title: "The locks fail first, then payments, then trust",
+      note: "Each line runs from 100 (fine) to 0 (gone). The newer locks hold out a little longer than the main one, then fail as well.",
+      ticks: [[0, "0"], [0.5, "50"], [1, "100"]],
+      series: [
+        { label: "Main lock (RSA) still safe", color: COLORS.bad, fn: (s) => s.rsa_2048_integrity },
+        { label: "Newer locks still safe", color: COLORS.violet, fn: (s) => s.pqc_integrity },
+        { label: "Online payments that go through", color: PAY[1].color, fn: (s) => s.clearing_uptime },
+        { label: "People who still trust money", color: "#f2f2f2", fn: (s) => s.share_trusting },
+      ],
+      legendValue: (v) => share(v),
+    },
+    {
+      id: "economy", type: "lines", yMax: 1.2,
+      title: "Trade slumps, then recovers as coin-testing shops and swap markets take hold",
+      note: "Buying and selling is measured against normal, which is 100. The other two lines show how established the new institutions are, from 0 to 100.",
+      ticks: [[0, "0"], [0.5, "50"], [1, "100"]],
+      series: [
+        { label: "Buying and selling", color: "#f2f2f2", width: 2.5, fn: (s, run, i) => run.gdp4[i] / 100 },
+        { label: "Coin-testing shops", color: PAY[5].color, fn: (s) => s.mean_assay_trust },
+        { label: "Swap markets", color: PAY[3].color, fn: (s) => s.mean_barter_hub },
+      ],
+      legendValue: (v) => String(Math.round(v * 100)),
+    },
+    {
+      id: "metal", type: "lines",
+      title: "Silver and gold buy more once they are used as money",
+      note: "How much one gram buys compared with the start, which is 1×. Silver gains the most because it takes over everyday shopping.",
+      yMax: (run) => Math.max(4, Math.ceil(Math.max(...run.snapshots.map((s) => Math.max(s.silver_basket_price / 0.1, s.gold_basket_price / 8))) / 2) * 2),
+      ticks: (yMax) => { const t = []; for (let v = 0; v <= yMax; v += yMax > 8 ? 4 : 2) t.push([v, `${v}×`]); return t; },
+      series: [
+        { label: "One gram of silver", color: PAY[4].color, fn: (s) => s.silver_basket_price / 0.1 },
+        { label: "One gram of gold", color: PAY[5].color, fn: (s) => s.gold_basket_price / 8 },
+      ],
+      legendValue: (v) => `${v.toFixed(1)}×`,
+      extra: (s) => `One gram of gold is worth ${Math.round(s.gold_silver_ratio)} grams of silver (80 at the start).`,
+    },
+    {
+      id: "prices", type: "lines",
+      title: "The old money loses its value",
+      note: "Prices in ordinary money, compared with the start. Each step up this scale is 100 times more, so a straight climb means prices keep multiplying.",
+      yMax: (run) => Math.max(2, Math.ceil(Math.log10(Math.max(10, run.snapshots[run.snapshots.length - 1].fiat_price_index / 10)) / 2) * 2),
+      ticks: (yMax) => {
+        const names = { 0: "1×", 2: "100×", 4: "10,000×", 6: "1 million×", 8: "100 million×", 10: "10 billion×", 12: "1 trillion×" };
+        const t = [];
+        for (let v = 0; v <= yMax; v += 2) t.push([v, names[v] || `10^${v}×`]);
+        return t;
+      },
+      series: [{ label: "Prices in money", color: COLORS.bad, width: 2.5, fn: (s) => Math.log10(Math.max(1, s.fiat_price_index / 10)) }],
+      legendValue: (v, s) => times(s.fiat_price_index / 10),
+    },
+  ];
+
+  // ------------------------------------------------------------- time control
+
+  function setWeek(week) {
+    state.week = clamp(Math.round(week), 0, lastWeek());
+    render();
   }
 
   function pause() {
-    playing = false;
-    $("btn-play").textContent = "Play";
-    if (timer) { clearInterval(timer); timer = null; }
+    state.playing = false;
+    if (state.timer) { clearTimeout(state.timer); state.timer = null; }
+    if (state.run) renderControls();
   }
 
-  function setupCanvas(id) {
-    const c = $(id);
-    const dpr = window.devicePixelRatio || 1;
-    const rect = c.getBoundingClientRect();
-    const w = Math.max(260, Math.floor(rect.width));
-    const h = 220;
-    c.width = w * dpr; c.height = h * dpr;
-    const ctx = c.getContext("2d");
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    ctx.clearRect(0, 0, w, h);
-    return { ctx, w, h };
+  /** Slow down while the picture is changing fast, hurry through the quiet stretches. */
+  function delayFor(week) {
+    const chs = state.run.chapters;
+    const cur = chapterAt(week);
+    const len = Math.max(1, cur.end - cur.start);
+    const locks = chs[2].reached ? chs[2].start : null;
+    const panic = chs[3].reached ? chs[3].start : null;
+    if (locks != null && week >= locks && week < (panic == null ? locks + 10 : panic + 6)) return 480;
+    switch (cur.index) {
+      case 0: return clamp(1800 / len, 40, 200);   // nothing changes yet, so keep it brisk
+      case 1: return clamp(2400 / len, 60, 350);
+      case 3: return clamp(3500 / Math.max(1, len - 6), 60, 200);
+      case 4: return clamp(6000 / len, 25, 120);
+      default: return 200;
+    }
   }
 
-  function drawAxes(ctx, w, h, pad, yLabels, maxWeek, cursorWeek) {
-    ctx.strokeStyle = "rgba(143,163,191,0.16)";
-    ctx.fillStyle = "#8fa3bf";
-    ctx.font = "11px ui-monospace, monospace";
-    const plotW = w - pad.l - pad.r;
-    const plotH = h - pad.t - pad.b;
+  function tick() {
+    if (!state.playing) return;
+    const next = state.week + 1;
+    if (next > lastWeek()) { pause(); return; }
+    state.week = next;
+    render();
+    const startsChapter = state.run.chapters.some((c) => c.reached && c.index > 0 && c.start === next);
+    if (next >= lastWeek() || (state.pauseAtChapters && startsChapter)) { pause(); return; }
+    state.timer = setTimeout(tick, delayFor(next));
+  }
 
-    yLabels.forEach((lbl, i) => {
-      const frac = i / (yLabels.length - 1);
-      const y = pad.t + plotH * (1 - frac);
-      ctx.beginPath(); ctx.moveTo(pad.l, y); ctx.lineTo(w - pad.r, y); ctx.stroke();
-      ctx.fillText(lbl, 4, y + 3);
+  function play() {
+    if (!state.run) return;
+    if (state.week >= lastWeek()) state.week = 0;
+    state.playing = true;
+    render();
+    state.timer = setTimeout(tick, delayFor(state.week));
+  }
+
+  function attachScrub(canvas) {
+    const setFrom = (ev) => {
+      const g = canvas._geom;
+      if (!g || !state.run) return;
+      const r = canvas.getBoundingClientRect();
+      setWeek(clamp((ev.clientX - r.left - g.x0) / (g.x1 - g.x0), 0, 1) * (g.n - 1));
+    };
+    canvas.addEventListener("pointerdown", (ev) => {
+      pause();
+      canvas._drag = true;
+      try { canvas.setPointerCapture(ev.pointerId); } catch (_) { /* older browsers */ }
+      setFrom(ev);
+    });
+    canvas.addEventListener("pointermove", (ev) => { if (canvas._drag) setFrom(ev); });
+    const end = () => { canvas._drag = false; };
+    canvas.addEventListener("pointerup", end);
+    canvas.addEventListener("pointercancel", end);
+  }
+
+  // -------------------------------------------------------------------- story
+
+  const NOW_ROWS = [
+    { label: "Online payments that go through", now: (s) => inHundred(s.clearing_uptime) },
+    { label: "People who still trust money", now: (s) => inHundred(s.share_trusting) },
+    { label: "Prices in money, compared with the start", now: (s) => times(s.fiat_price_index / 10),
+      sub: (s) => (s.week > 0 && fiatShare(s) < 0.005 ? "nobody accepts it" : "") },
+    { label: "Buying and selling, compared with normal", now: (s, run) => `${Math.round(run.gdp4[s.week])}%`, was: () => "100%" },
+    { label: "People holding some silver or gold", now: (s) => inHundred(s.metal_holder_share) },
+  ];
+
+  const story = { chapterIndex: -1, built: false, reservedFor: -1 };
+
+  function writeChapter(ch, run) {
+    const copy = chapterCopy(ch, run);
+    $("st-title").textContent = copy.title;
+    $("st-body").textContent = copy.body;
+    $("st-look").textContent = copy.look;
+  }
+
+  /** Make the text column as tall as its longest chapter, so nothing jumps during playback. */
+  function reserveStoryHeight(run) {
+    const box = $("st-text");
+    const width = box.clientWidth;          // 0 on phones, where the text flows below the picture
+    if (width === story.reservedFor) return;
+    story.reservedFor = width;
+    box.style.minHeight = "";
+    if (!width) return;
+    box.style.minHeight = "0";
+    box.style.alignSelf = "start";          // shrink to the text, not to the picture beside it
+    let tallest = 0;
+    for (const ch of run.chapters) {
+      if (!ch.reached) continue;
+      writeChapter(ch, run);
+      tallest = Math.max(tallest, box.getBoundingClientRect().height);
+    }
+    box.style.alignSelf = "";
+    box.style.minHeight = `${Math.ceil(tallest)}px`;
+    story.chapterIndex = -1;                // the right chapter's words are written back below
+  }
+
+  function buildStory() {
+    const run = state.run;
+
+    const list = $("chapters");
+    list.replaceChildren(...run.chapters.map((c) => h("li", null,
+      h("button", {
+        class: "chapter", type: "button", disabled: !c.reached,
+        onclick: () => { pause(); setWeek(c.start); },
+      },
+        h("span", { class: "line" },
+          h("span", { class: "num", text: String(c.index + 1) }),
+          h("span", { class: "name", text: c.name })),
+        h("span", { class: "when", text: c.index === 0 ? "Start" : whenShort(c.start) }),
+        h("span", { class: "tick", "aria-hidden": "true" })))));
+
+    $("people-legend").replaceChildren(...GRID_ORDER.map((code) => h("li", null,
+      h("span", { class: `swatch${code === 0 ? " hollow" : ""}`, style: `background:${PAY[code].color}` }),
+      PAY[code].label, " ", h("b", { "data-code": code, text: "0" }))));
+
+    const first = run.snapshots[0];
+    $("now-table").tBodies[0].replaceChildren(...NOW_ROWS.map((row) => h("tr", null,
+      h("th", { scope: "row", text: row.label }),
+      h("td", { class: "now" }),
+      h("td", { class: "was", text: row.was ? row.was() : row.now(first, run) }))));
+
+    $("moments").replaceChildren(...run.moments.map((m) => h("li", null,
+      h("button", { class: "moment", type: "button", "data-week": m.week, onclick: () => { pause(); setWeek(m.week); } },
+        h("span", { class: "dot", "aria-hidden": "true" }),
+        h("span", null, h("span", { class: "t", text: m.title }), h("span", { class: "d", text: m.detail })),
+        h("span", { class: "w", text: whenShort(m.week) })))));
+
+    $("week-range").max = String(lastWeek());
+    story.chapterIndex = -1;
+    story.reservedFor = -1;
+    story.built = true;
+  }
+
+  function renderControls() {
+    const btn = $("btn-play");
+    btn.textContent = state.playing ? "Pause"
+      : state.week >= lastWeek() ? "Watch again"
+        : state.week === 0 ? "Play the story" : "Continue";
+    const hasNext = state.run.chapters.some((c) => c.reached && c.start > state.week);
+    $("btn-next").disabled = !hasNext;
+  }
+
+  function renderStory() {
+    const run = state.run, week = state.week, snap = run.snapshots[week];
+    if (!story.built) buildStory();
+    reserveStoryHeight(run);
+    const ch = chapterAt(week);
+
+    if (ch.index !== story.chapterIndex) {
+      story.chapterIndex = ch.index;
+      writeChapter(ch, run);
+      [...$("chapters").children].forEach((li, i) => {
+        const b = li.firstElementChild;
+        li.classList.toggle("current", i === ch.index);
+        b.classList.toggle("past", i < ch.index);
+        if (i === ch.index) b.setAttribute("aria-current", "step"); else b.removeAttribute("aria-current");
+      });
+    }
+    $("st-when").textContent = `Chapter ${ch.index + 1} of ${CHAPTERS.length} · ${elapsed(week)} · week ${week + 1} of ${run.snapshots.length}`;
+    renderControls();
+
+    drawPeople($("people"), run, week);
+    const counts = [0, 0, 0, 0, 0, 0];
+    for (const code of run.pay[week]) counts[code]++;
+    for (const b of $("people-legend").querySelectorAll("b")) b.textContent = String(counts[+b.dataset.code]);
+
+    drawChart($("ribbon"), run, week, RIBBON);
+    $("week-range").value = String(week);
+    $("week-range").setAttribute("aria-valuetext", `Week ${week + 1}, ${elapsed(week)}`);
+
+    const rows = $("now-table").tBodies[0].rows;
+    NOW_ROWS.forEach((row, i) => {
+      const cell = rows[i].cells[1];
+      const sub = row.sub ? row.sub(snap, run) : "";
+      cell.textContent = row.now(snap, run);
+      if (sub) cell.append(h("span", { class: "sub", text: sub }));
     });
 
-    for (let yr = 0; yr <= 5; yr++) {
-      const wk = yr * 52;
-      if (wk > maxWeek) break;
-      const x = pad.l + (wk / Math.max(1, maxWeek)) * plotW;
-      ctx.fillText(`Y${yr}`, x - 6, h - 5);
+    for (const b of $("moments").querySelectorAll(".moment")) b.classList.toggle("future", +b.dataset.week > week);
+  }
+
+  // ---------------------------------------------------------------- scenarios
+
+  function choosePreset(key) {
+    state.presetKey = key;
+    state.cfg = { ...E.PRESETS[key] };
+    syncControls();
+    location.hash = "#story";
+    rerun();
+  }
+
+  function buildScenarios() {
+    $("scenario-list").replaceChildren(...Object.keys(E.PRESETS).map((key, i) => h("button",
+      { class: "row", type: "button", "data-key": key, onclick: () => choosePreset(key) },
+      h("span", { class: "tile", text: String(i + 1) }),
+      h("span", null, h("span", { class: "t", text: SCENARIOS[key].name }), h("span", { class: "d", text: SCENARIOS[key].blurb })),
+      h("span", { class: "go" }))));
+    $("compare-note").textContent = "Each row is one run of 240 people. Run the same scenario again with different luck and the lowest point moves by a point or two, and each share of the final mix by several points. Read small differences as noise.";
+  }
+
+  function renderScenarios() {
+    const showing = isPresetDefault(state.cfg, state.presetKey) ? state.presetKey : null;
+    for (const row of $("scenario-list").children) {
+      const on = row.dataset.key === showing;
+      row.classList.toggle("current", on);
+      row.querySelector(".go").textContent = on ? "Showing now" : "Watch";
     }
 
-    // Current viewWeek cursor
-    const cx = pad.l + (cursorWeek / Math.max(1, maxWeek)) * plotW;
-    ctx.strokeStyle = "rgba(255,255,255,0.35)";
-    ctx.setLineDash([3, 3]);
-    ctx.beginPath(); ctx.moveTo(cx, pad.t); ctx.lineTo(cx, h - pad.b); ctx.stroke();
-    ctx.setLineDash([]);
+    const head = h("thead", null, h("tr", null,
+      ...["Scenario", "The locks break", "Money is abandoned", "Trade at its lowest", "A new normal by", "Trade at the end", "How people pay at the end", "Prices after a year"]
+        .map((t) => h("th", { scope: "col", text: t }))));
+    const body = h("tbody", null, ...Object.keys(E.PRESETS).map((key) => {
+      const s = state.compare[key];
+      const cells = s ? [
+        whenShort(s.stages[2].start),
+        whenShort(s.stages[3].start),
+        `${Math.round(s.trough_gdp)}% of normal`,
+        s.stages[4].start == null ? "not in five years" : whenShort(s.stages[4].start),
+        `${Math.round(s.final_gdp)}% of normal`,
+        h("span", null,
+          h("span", { class: "mixbar", "aria-hidden": "true" },
+            ...[[3, s.final_share_barter], [4, s.final_share_silver], [5, s.final_share_gold]]
+              .map(([code, v]) => h("i", { style: `width:${(v * 100).toFixed(1)}%;background:${PAY[code].color}` }))),
+          `swap ${pct(s.final_share_barter)}, silver ${pct(s.final_share_silver)}, gold ${pct(s.final_share_gold)}`),
+        times(s.price_multiple_1y),
+      ] : Array(7).fill("working it out");
+      return h("tr", { class: key === showing ? "current" : null },
+        h("th", { scope: "row", text: SCENARIOS[key].name }),
+        ...cells.map((cell) => h("td", { class: s ? null : "pending" }, cell)));
+    }));
+    $("compare-table").replaceChildren(head, body);
   }
 
-  function renderAll() {
-    if (!sim || !sim.snapshots.length) return;
-    const snaps = sim.snapshots;
-    const snap = snaps[Math.min(viewWeek, snaps.length - 1)];
-
-    $("week-display").textContent = `Week ${snap.week} / ${sim.cfg.weeks}`;
-    $("week-scrubber").max = Math.max(0, sim.cfg.weeks - 1);
-    $("week-scrubber").value = snap.week;
-
-    const badge = $("phase-badge");
-    badge.textContent = snap.phase;
-    badge.className = "phase-badge" + (
-      snap.phase.includes("PANIC") || snap.phase.includes("SHOCK") ? " crisis" :
-      snap.phase.includes("HYBRID") || snap.phase.includes("METALLIC") ? " hybrid" : ""
-    );
-
-    $("kpi-rsa").textContent = `${(snap.rsa_2048_integrity * 100).toFixed(0)}%`;
-    $("kpi-rsa").style.color = snap.rsa_2048_integrity < 0.5 ? "var(--danger)" : "var(--text)";
-    $("kpi-bits").textContent = `${snap.attack_bits.toFixed(0)} attack bits`;
-
-    $("kpi-trust").textContent = `${(snap.mean_fiat_trust * 100).toFixed(1)}%`;
-    $("kpi-trust").style.color = snap.mean_fiat_trust < 0.4 ? "var(--danger)" : "var(--fiat)";
-    $("kpi-infl").textContent = `${snap.weekly_inflation_pct.toFixed(1)}% wkly infl`;
-
-    $("kpi-gdp").textContent = snap.real_gdp_index.toFixed(1);
-    $("kpi-success").textContent = `Trade fill: ${(snap.trade_success_rate * 100).toFixed(0)}%`;
-
-    $("kpi-barter").textContent = `${(snap.share_barter * 100).toFixed(1)}%`;
-    $("kpi-hub").textContent = `Hub maturity: ${(snap.mean_barter_hub * 100).toFixed(0)}%`;
-
-    $("kpi-metals").textContent = `${(snap.share_silver * 100).toFixed(0)}% / ${(snap.share_gold * 100).toFixed(0)}%`;
-    $("kpi-assay").textContent = `Assay trust: ${(snap.mean_assay_trust * 100).toFixed(0)}%`;
-
-    $("kpi-ratio").textContent = `${snap.gold_silver_ratio.toFixed(1)}:1`;
-    $("kpi-holders").textContent = `Metal holders: ${(snap.metal_holder_share * 100).toFixed(0)}%`;
-
-    drawRailsChart(snaps, snap.week);
-    drawCryptoChart(snaps, snap.week);
-    drawGdpChart(snaps, snap.week);
-    drawMetalsChart(snaps, snap.week);
-    drawMap(snap);
-    renderEvents(snap.week);
+  function ensureCompare() {
+    if (state.compareBusy) return;
+    const todo = Object.keys(E.PRESETS).filter((k) => !state.compare[k]);
+    if (!todo.length) return;
+    state.compareBusy = true;
+    const step = () => {
+      const key = todo.shift();
+      if (!key) { state.compareBusy = false; return; }
+      state.compare[key] = E.runSimulation(E.PRESETS[key]).summary;
+      if (state.view === "scenarios") renderScenarios();
+      setTimeout(step, 30);
+    };
+    setTimeout(step, 30);
   }
 
-  function drawRailsChart(snaps, cursorWk) {
-    const { ctx, w, h } = setupCanvas("chart-rails");
-    const pad = { l: 38, r: 10, t: 10, b: 22 };
-    const plotW = w - pad.l - pad.r;
-    const plotH = h - pad.t - pad.b;
-    const maxWk = sim.cfg.weeks - 1;
-    const layers = [
-      { key: "share_digital_fiat", color: "#4ea1ff" },
-      { key: "share_cash_fiat", color: "#7cc4fa" },
-      { key: "share_barter", color: "#34d399" },
-      { key: "share_silver", color: "#cbd5e1" },
-      { key: "share_gold", color: "#f5b942" },
-    ];
-    const cumPrev = new Array(snaps.length).fill(0);
-    for (const layer of layers) {
-      ctx.fillStyle = layer.color;
-      ctx.globalAlpha = 0.85;
-      ctx.beginPath();
-      for (let i = 0; i < snaps.length; i++) {
-        const x = pad.l + (snaps[i].week / maxWk) * plotW;
-        const y = pad.t + plotH * (1 - Math.min(1, cumPrev[i] + snaps[i][layer.key]));
-        if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
-      }
-      for (let i = snaps.length - 1; i >= 0; i--) {
-        const x = pad.l + (snaps[i].week / maxWk) * plotW;
-        const y = pad.t + plotH * (1 - Math.min(1, cumPrev[i]));
-        ctx.lineTo(x, y);
-        cumPrev[i] += snaps[i][layer.key];
-      }
-      ctx.closePath();
-      ctx.fill();
-    }
-    ctx.globalAlpha = 1.0;
-    drawAxes(ctx, w, h, pad, ["0%", "50%", "100%"], maxWk, cursorWk);
-  }
+  // -------------------------------------------------------------- assumptions
 
-  function drawLineSeries(ctx, snaps, maxWk, pad, plotW, plotH, series) {
-    for (const s of series) {
-      ctx.strokeStyle = s.color;
-      ctx.lineWidth = s.width || 2;
-      ctx.beginPath();
-      snaps.forEach((pt, i) => {
-        const x = pad.l + (pt.week / maxWk) * plotW;
-        const val = Math.max(0, Math.min(1, s.fn(pt)));
-        const y = pad.t + plotH * (1 - val);
-        if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+  function buildControls() {
+    const makeControl = (ctl) => {
+      const id = `ctl-${ctl.key}`;
+      const out = h("output", { for: id, id: `out-${ctl.key}` });
+      const input = h("input", { type: "range", id, min: ctl.min, max: ctl.max, step: ctl.step });
+      // One slider's wording can depend on another (a long secret shortens the wait), so
+      // every label is repainted from the settings whenever any slider moves.
+      ctl.paint = () => {
+        const v = state.cfg[ctl.key];
+        out.textContent = ctl.show(v, (v - ctl.min) / (ctl.max - ctl.min), state.cfg);
+        out.title = `${ctl.key} = ${v}`;
+      };
+      input.addEventListener("input", () => {
+        state.cfg[ctl.key] = parseFloat(input.value);
+        paintControls();
       });
-      ctx.stroke();
-    }
+      input.addEventListener("change", () => rerun({ keepWeek: true }));
+      ctl.sync = () => { input.value = String(state.cfg[ctl.key]); };
+      return h("div", { class: "ctl" },
+        h("div", { class: "ctl-head" }, h("label", { for: id, text: ctl.label }), out),
+        h("p", { class: "help", text: ctl.help }),
+        input,
+        h("div", { class: "ends", "aria-hidden": "true" }, h("span", { text: ctl.ends[0] }), h("span", { text: ctl.ends[1] })));
+    };
+    $("controls").replaceChildren(...CONTROL_GROUPS.map((g) => (g.folded
+      ? h("details", { class: "card group" },
+        h("summary", { text: g.title }),
+        h("p", { class: "group-note", text: g.note }),
+        ...g.controls.map(makeControl))
+      : h("section", { class: "card group" },
+        h("h3", { text: g.title }),
+        ...g.controls.map(makeControl)))));
+
+    $("mini-legend").replaceChildren(...STACK.map((code) => h("li", null,
+      h("span", { class: "swatch", style: `background:${PAY[code].color}` }), PAY[code].label)));
+    syncControls();
   }
 
-  function drawCryptoChart(snaps, cursorWk) {
-    const { ctx, w, h } = setupCanvas("chart-crypto");
-    const pad = { l: 38, r: 10, t: 10, b: 22 };
-    const maxWk = sim.cfg.weeks - 1;
-    drawAxes(ctx, w, h, pad, ["0%", "50%", "100%"], maxWk, cursorWk);
-    drawLineSeries(ctx, snaps, maxWk, pad, w - pad.l - pad.r, h - pad.t - pad.b, [
-      { color: "#f87171", fn: (p) => p.rsa_2048_integrity, width: 2.3 },
-      { color: "#a78bfa", fn: (p) => p.clearing_uptime, width: 2 },
-      { color: "#4ea1ff", fn: (p) => p.mean_fiat_trust, width: 2.5 },
-      { color: "#34d399", fn: (p) => p.pqc_integrity, width: 1.5 },
-    ]);
+  function paintControls() {
+    for (const ctl of ALL_CONTROLS) if (ctl.paint) ctl.paint();
   }
 
-  function drawGdpChart(snaps, cursorWk) {
-    const { ctx, w, h } = setupCanvas("chart-gdp");
-    const pad = { l: 38, r: 10, t: 10, b: 22 };
-    const maxWk = sim.cfg.weeks - 1;
-    drawAxes(ctx, w, h, pad, ["0", "60", "120"], maxWk, cursorWk);
-    drawLineSeries(ctx, snaps, maxWk, pad, w - pad.l - pad.r, h - pad.t - pad.b, [
-      { color: "#38bdf8", fn: (p) => p.real_gdp_index / 120.0, width: 2.5 },
-      { color: "#f5b942", fn: (p) => (p.mean_assay_trust * 100) / 120.0, width: 2 },
-      { color: "#34d399", fn: (p) => (p.mean_barter_hub * 100) / 120.0, width: 2 },
-    ]);
+  function syncControls() {
+    for (const ctl of ALL_CONTROLS) if (ctl.sync) ctl.sync();
+    paintControls();
   }
 
-  function drawMetalsChart(snaps, cursorWk) {
-    const { ctx, w, h } = setupCanvas("chart-metals");
-    const pad = { l: 38, r: 10, t: 10, b: 22 };
-    const maxWk = sim.cfg.weeks - 1;
-    drawAxes(ctx, w, h, pad, ["0", "50", "100"], maxWk, cursorWk);
-    drawLineSeries(ctx, snaps, maxWk, pad, w - pad.l - pad.r, h - pad.t - pad.b, [
-      { color: "#f5b942", fn: (p) => p.gold_silver_ratio / 100.0, width: 2.4 },
-      { color: "#cbd5e1", fn: (p) => (p.silver_basket_price / 0.10) * 12 / 100.0, width: 2 },
-      { color: "#f87171", fn: (p) => (Math.log10(Math.max(10, p.fiat_price_index)) - 1) * 18 / 100.0, width: 1.8 },
-    ]);
-  }
-
-  function drawMap(snap) {
-    const svg = $("world-map");
-    const regs = sim.regions;
-    const edges = [
-      [0, 1], [0, 2], [1, 3], [2, 3], [2, 4], [3, 4], [1, 2],
+  function renderAssumptions() {
+    const run = state.run, s = run.summary;
+    drawChart($("mini-ribbon"), run, null, MINI_RIBBON);
+    const rows = [
+      ["The locks break", whenShort(s.stages[2].start)],
+      ["Money is abandoned", whenShort(s.stages[3].start)],
+      ["Trade at its lowest", `${Math.round(s.trough_gdp)}% of normal`],
+      ["A new normal by", s.stages[4].start == null ? "not in five years" : whenShort(s.stages[4].start)],
+      ["Trade at the end", `${Math.round(s.final_gdp)}% of normal`],
+      ["Paid by swapping", pct(s.final_share_barter)],
+      ["Paid in silver", pct(s.final_share_silver)],
+      ["Paid in gold", pct(s.final_share_gold)],
     ];
-    let html = "";
-    for (const [i, j] of edges) {
-      const a = regs[i], b = regs[j];
-      html += `<line x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}" stroke="rgba(143,163,191,0.28)" stroke-width="2" />`;
+    $("result-table").tBodies[0].replaceChildren(...rows.map(([k, v]) => h("tr", null, h("th", { scope: "row", text: k }), h("td", { text: v }))));
+    $("result-note").textContent = `World ${run.cfg.seed}. Roll the dice to re-run with different luck and see how much of this is chance.`;
+  }
+
+  // ------------------------------------------------------------------- charts
+
+  function buildCharts() {
+    $("chart-list").replaceChildren(...CHARTS.map((def) => {
+      const items = def.type === "stack" ? def.legend : def.series;
+      const canvas = h("canvas", { id: `chart-${def.id}`, "aria-hidden": "true" });
+      attachScrub(canvas);
+      def.canvas = canvas;
+      def.values = [];
+      def.extraNode = def.extra ? h("li", { class: "extra" }) : null;
+      return h("section", { class: "card chart-card" },
+        h("h2", { text: def.title }),
+        h("p", { text: def.note }),
+        h("ul", { class: "legend" },
+          ...items.map((it) => {
+            const b = h("b");
+            def.values.push(b);
+            return h("li", null, h("span", { class: `swatch${def.type === "stack" ? "" : " line"}`, style: `background:${it.color}` }), it.label, " ", b);
+          }),
+          def.extraNode),
+        canvas);
+    }));
+  }
+
+  function renderCharts() {
+    const run = state.run, week = state.week, snap = run.snapshots[week];
+    for (const def of CHARTS) {
+      drawChart(def.canvas, run, week, def);
+      const items = def.type === "stack" ? def.legend : def.series;
+      items.forEach((it, i) => {
+        def.values[i].textContent = def.type === "stack" ? it.value(snap) : def.legendValue(it.fn(snap, run, week), snap);
+      });
+      if (def.extraNode) def.extraNode.textContent = def.extra(snap);
     }
-    for (const r of regs) {
+
+    $("h-regions").textContent = `Region by region, ${elapsed(week)}`;
+    const head = h("thead", null, h("tr", null,
+      ...["Region", "People", "Still trust money", "Paid with money", "Paid by swapping", "Paid in silver or gold"].map((t) => h("th", { scope: "col", text: t }))));
+    const body = h("tbody", null, ...run.regions.map((r) => {
       const m = snap.region_metrics[r.id];
-      let fill = "#4ea1ff";
-      if (m.share_fiat < 0.45) {
-        fill = m.share_metals >= m.share_barter ? "#f5b942" : "#34d399";
-      } else if (m.fiat_trust < 0.75) {
-        fill = "#f87171";
-      }
-      html += `
-        <g transform="translate(${r.x},${r.y})">
-          <circle r="28" fill="${fill}" fill-opacity="0.18" stroke="${fill}" stroke-width="2.2" />
-          <text y="-6" text-anchor="middle" fill="#e6edf7" font-size="11" font-weight="700">${r.name}</text>
-          <text y="8" text-anchor="middle" fill="#cbd5e1" font-size="9.5">B ${(m.share_barter * 100).toFixed(0)}% · M ${(m.share_metals * 100).toFixed(0)}%</text>
-          <text y="20" text-anchor="middle" fill="#8fa3bf" font-size="9">Trust ${(m.fiat_trust * 100).toFixed(0)}%</text>
-        </g>
-      `;
-    }
-    svg.innerHTML = html;
+      return h("tr", null,
+        h("th", { scope: "row", text: REGION[r.id].name }),
+        h("td", { text: String(r.count) }),
+        h("td", { text: inHundred(m.share_trusting) }),
+        h("td", { text: pct(m.share_fiat) }),
+        h("td", { text: pct(m.share_barter) }),
+        h("td", { text: pct(m.share_metals) }));
+    }));
+    $("region-table").replaceChildren(head, body);
   }
 
-  function renderEvents(currentWk) {
-    const feed = $("event-feed");
-    const visible = sim.events.filter((e) => e.week <= currentWk);
-    feed.innerHTML = visible.map((e) => `
-      <div class="event-item ${e.category}" data-week="${e.week}">
-        <div class="ev-head"><span>${e.title}</span><span class="ev-wk">Week ${e.week}</span></div>
-        <div class="ev-detail">${e.detail}</div>
-      </div>
-    `).join("") || `<div class="ev-detail" style="padding:8px">No major shock events yet (pre-breakthrough baseline).</div>`;
-
-    feed.querySelectorAll(".event-item").forEach((el) => {
-      el.addEventListener("click", () => {
-        pause();
-        viewWeek = Math.min(parseInt(el.dataset.week, 10), sim.snapshots.length - 1);
-        renderAll();
-      });
-    });
+  function download(name, text, mime) {
+    const url = URL.createObjectURL(new Blob([text], { type: mime }));
+    const a = h("a", { href: url, download: name });
+    document.body.append(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
 
-  function downloadFile(filename, content, mime) {
-    const blob = new Blob([content], { type: mime });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url; a.download = filename; a.click();
-    URL.revokeObjectURL(url);
-  }
-
-  function exportJSON() {
-    downloadFile(`pnp-world-${activeCfg.name}-seed${activeCfg.seed}.json`,
-      JSON.stringify({ config: activeCfg, events: sim.events, snapshots: sim.snapshots }, null, 2),
-      "application/json");
-  }
-
-  function exportCSV() {
+  function exportCsv() {
     const cols = [
-      "week", "phase", "attack_bits", "rsa_2048_integrity", "pki_integrity", "clearing_uptime",
-      "mean_fiat_trust", "fiat_price_index", "weekly_inflation_pct", "gold_silver_ratio",
+      "week", "phase", "attack_bits", "rsa_2048_integrity", "ecdsa_integrity", "pqc_integrity", "pki_integrity",
+      "clearing_uptime", "mean_fiat_trust", "share_trusting", "fiat_price_index", "weekly_inflation_pct",
+      "gold_basket_price", "silver_basket_price", "gold_silver_ratio",
       "share_digital_fiat", "share_cash_fiat", "share_barter", "share_silver", "share_gold",
-      "real_gdp_index", "mean_assay_trust", "mean_barter_hub", "metal_holder_share",
+      "real_gdp_index", "trade_success_rate", "mean_assay_trust", "mean_barter_hub", "metal_holder_share",
+      "total_gold_g", "total_silver_g",
     ];
     const lines = [cols.join(",")];
-    for (const s of sim.snapshots) {
-      lines.push(cols.map((c) => typeof s[c] === "number" ? s[c].toFixed(4) : s[c]).join(","));
-    }
-    downloadFile(`pnp-world-${activeCfg.name}-seed${activeCfg.seed}.csv`, lines.join("\n"), "text/csv");
+    for (const s of state.run.snapshots) lines.push(cols.map((k) => (typeof s[k] === "number" ? +s[k].toFixed(6) : s[k])).join(","));
+    download(`pnp-world-${state.cfg.name}-world${state.cfg.seed}.csv`, lines.join("\n"), "text/csv");
   }
 
-  document.addEventListener("DOMContentLoaded", initUI);
+  function exportJson() {
+    const { cfg, summary, events, snapshots } = state.run;
+    download(`pnp-world-${state.cfg.name}-world${state.cfg.seed}.json`,
+      JSON.stringify({ config: cfg, summary, events, snapshots }, null, 2), "application/json");
+  }
+
+  // -------------------------------------------------------------------- shell
+
+  function renderChip() {
+    const isDefault = isPresetDefault(state.cfg, state.presetKey);
+    const name = isDefault ? SCENARIOS[state.presetKey].name : "Your own settings";
+    $("chip-name").textContent = name;
+    $("chip-avatar").textContent = name[0];
+    $("chip-sub").textContent = `${state.cfg.num_agents} people, world ${state.cfg.seed}`;
+  }
+
+  function render() {
+    if (!state.run) return;
+    if (state.view === "story") renderStory();
+    else if (state.view === "scenarios") renderScenarios();
+    else if (state.view === "assumptions") renderAssumptions();
+    else if (state.view === "charts") renderCharts();
+  }
+
+  function route() {
+    const want = (location.hash || "#story").slice(1);
+    state.view = VIEWS.includes(want) ? want : "story";
+    if (state.view !== "story") pause();
+    for (const sec of document.querySelectorAll(".view")) sec.hidden = sec.dataset.view !== state.view;
+    for (const a of document.querySelectorAll("[data-nav]")) {
+      const on = a.dataset.nav === state.view;
+      a.classList.toggle("active", on);
+      if (on) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current");
+    }
+    window.scrollTo(0, 0);
+    render();
+    if (state.view === "scenarios") ensureCompare();
+  }
+
+  function rerun(opts = {}) {
+    pause();
+    document.body.classList.add("busy");
+    $("busy-note").textContent = "Working out five years";
+    setTimeout(() => {
+      const run = derive(E.runSimulation(state.cfg));
+      state.run = run;
+      state.week = opts.keepWeek ? Math.min(state.week, run.snapshots.length - 1) : 0;
+      if (isPresetDefault(state.cfg, state.presetKey) && state.cfg.seed === E.PRESETS[state.presetKey].seed) {
+        state.compare[state.presetKey] = run.summary;
+      }
+      story.built = false;
+      document.body.classList.remove("busy");
+      $("busy-note").textContent = "";
+      renderChip();
+      render();
+      if (opts.then) opts.then();
+    }, 30);
+  }
+
+  function init() {
+    buildScenarios();
+    buildControls();
+    buildCharts();
+    attachScrub($("ribbon"));
+
+    $("btn-play").addEventListener("click", () => (state.playing ? pause() : play()));
+    $("btn-next").addEventListener("click", () => {
+      const next = state.run && state.run.chapters.find((c) => c.reached && c.start > state.week);
+      if (next) { pause(); setWeek(next.start); }
+    });
+    $("btn-restart").addEventListener("click", () => { pause(); setWeek(0); });
+    $("chk-pause").addEventListener("change", (ev) => { state.pauseAtChapters = ev.target.checked; });
+    $("week-range").addEventListener("input", (ev) => { pause(); setWeek(+ev.target.value); });
+    $("side-watch").addEventListener("click", () => {
+      if (!state.run) return;
+      pause();
+      location.hash = "#story";
+      state.week = 0;
+      setTimeout(play, 60);
+    });
+    $("btn-dice").addEventListener("click", () => {
+      state.cfg.seed = 1 + Math.floor(Math.random() * 999);
+      rerun({ keepWeek: true });
+    });
+    $("btn-reset").addEventListener("click", () => {
+      state.cfg = { ...E.PRESETS[state.presetKey] };
+      syncControls();
+      rerun({ keepWeek: true });
+    });
+    $("btn-watch-story").addEventListener("click", () => { pause(); state.week = 0; });
+    $("btn-csv").addEventListener("click", exportCsv);
+    $("btn-json").addEventListener("click", exportJson);
+
+    document.addEventListener("keydown", (ev) => {
+      if (ev.code !== "Space" || state.view !== "story" || !state.run) return;
+      if (ev.target instanceof Element && ev.target.closest("button, a, input, select, textarea, summary")) return;
+      ev.preventDefault();
+      if (state.playing) pause(); else play();
+    });
+
+    let resizeQueued = false;
+    window.addEventListener("resize", () => {
+      if (resizeQueued) return;
+      resizeQueued = true;
+      requestAnimationFrame(() => { resizeQueued = false; render(); });
+    });
+    window.addEventListener("hashchange", route);
+
+    route();
+    renderChip();
+    rerun();
+  }
+
+  init();
 })();

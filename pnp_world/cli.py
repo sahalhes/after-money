@@ -202,6 +202,11 @@ def _cmd_serve(args: argparse.Namespace) -> int:
         def __init__(self, *h_args, **h_kwargs):
             super().__init__(*h_args, directory=str(WEB_DIR), **h_kwargs)
 
+        def end_headers(self) -> None:
+            # Serve the files as they are on disk, so an edit shows up on refresh.
+            self.send_header("Cache-Control", "no-store")
+            super().end_headers()
+
     server = ThreadingHTTPServer((args.host, args.port), Handler)
     print(f"Serving interactive P=NP World Simulator at http://{args.host}:{args.port}")
     print("Press Ctrl+C to stop.")

@@ -1,139 +1,170 @@
-# P = NP World Simulator (`pnp-world-sim`)
+# pnp-world-sim
 
-An open-source, zero-dependency, reproducible **agent-based world simulation** exploring a hypothetical constructive **$P = NP$ breakthrough** (Impagliazzo's *Algorithmica* world):
+**What if the locks on digital money broke?**
+
+A what-if simulation you can watch in your browser. A maths breakthrough (P = NP) makes the
+encryption behind online banking easy to crack. Payments fail, people stop trusting money, and
+trade moves to swapping goods, silver and gold. You watch 240 simulated people live through it,
+week by week, for five years.
+
+It is written for people who are not mathematicians or economists. It is a thinking tool, not a
+forecast: P = NP is an unsolved question and most experts expect the answer to be no.
 
 ```text
-Constructive P = NP Solver
-        │
-        ▼
-RSA-2048 / ECDSA / PKI Collapse  (TLS, interbank clearing & crypto wallets fail)
-        │
-        ▼
-Digital Clearing Freeze + Emergency Fiat Printing + Peer Trust Cascade
-        │
-        ▼
-Emergent Hybrid Economy: Direct Barter + Silver (Retail) + Gold (Wholesale) + Assay Guilds
+A fast way to solve hard puzzles (P = NP)
+        -> the locks on online money break (RSA and similar)
+        -> payments fail, banks freeze, prices jump, trust in money collapses
+        -> trade carries on with swapping, silver and gold
 ```
 
-Built so **anyone** can fork, tweak parameters, run deterministic CLI sweeps, or explore the entire 5-year transition live in their browser — **zero external dependencies, zero build step**.
+## See it
 
-> **Scientific Framing:** $P \stackrel{?}{=} NP$ remains an unsolved Millennium Prize Problem, and the strong consensus in complexity theory is that $P \neq NP$. This simulator treats a practical constructive $P = NP$ solver as a *counterfactual systems-resilience stress test* to model cryptographic dependency, monetary trust tipping points, and physical settlement emergence.
-
----
-
-## Quick Start (Zero Dependencies)
-
-### 1. Interactive Browser Simulator (1 Command or GitHub Pages)
 ```bash
-python3 -m pnp_world serve
-# Open http://127.0.0.1:8080
+python3 -m pnp_world serve        # then open http://127.0.0.1:8080  (add --port 8787 to change the port)
 ```
-Or simply open `web/index.html` directly in any browser — or enable **GitHub Pages** pointing to `/web` so anyone on the internet can run your simulation live!
 
-### 2. Run a Deterministic World Simulation (CLI)
+Needs Python 3.10 or newer and nothing else. No install, no build step. You can also open
+`web/index.html` straight from disk: the whole simulation runs in the browser and sends nothing
+anywhere.
+
+The page has five parts:
+
+| Part | What it is for |
+|---|---|
+| **Story** | Five chapters, from normal life to the new normal. Press play, or drag through time. Every square is one person, coloured by how they paid that week. |
+| **Scenarios** | Five ready-made versions of the story, and a table comparing them. |
+| **Assumptions** | Sliders, each asked as a plain question. Moving one re-runs the five years. |
+| **Charts** | The same run, one measure at a time, plus CSV and JSON downloads. |
+| **How it works** | What the model does, what it assumes, and a glossary. |
+
+## How far to trust it
+
+- **The starting point is unlikely.** P = NP is open and most experts expect "no". Even a "yes"
+  might not come with a method fast enough to use.
+- **Every number is a guess.** How fast the cracking tools improve, how people react, how quickly
+  coin-testing shops appear: none of it is measured from the real world.
+- **The ending is built in.** In this model the locks are never repaired and trust in money never
+  comes back. Every run ends without ordinary money, at every slider setting we tried, including
+  the extremes (a check in `tests/web_engine_check.js` keeps this statement honest). The settings
+  change *when* it happens, *how deep* the slump is, and *what replaces* money.
+- **One run is one roll of the dice.** Small differences between two runs are usually luck. See
+  the spreads below.
+
+## What the settings change, measured
+
+Browser engine, 240 people, each setting moved from its lowest to its highest slider value with
+everything else at the baseline, averaged over seeds 1 to 4. For scale, re-running the baseline
+with different seeds moves the lowest point by about 2 points and each final share by 3 to 7.
+
+| Setting | Lowest to highest | What moved |
+|---|---|---|
+| When the breakthrough happens | week 4 to 60 | The whole story shifts by the same amount |
+| How long it is kept secret | 0 to 40 weeks | Everything happens later |
+| How long until the tools are fast enough | 1 to 27 weeks | Locks break at week 17 to 43 |
+| People who already hold silver or gold | 5 to 70 in 100 | Lowest point of trade: 44 to 52 |
+| How quickly coin-testing shops appear | slow to fast | New normal reached at week 95 to 45 |
+| How quickly swap markets organise | slow to fast | Final share paid by swapping: 24 to 33 |
+| How much money central banks print | none to the most | Prices after a year: about 40 times to several thousand times. Nothing else moves |
+| How strictly banks limit withdrawals | loose to strict | Lowest point of trade: 50 to 48 |
+| How much people copy their neighbours | little to a lot | Nothing beyond noise |
+| How many banks already use newer locks | 0 to 90 in 100 | Collapse starts about a month later |
+| How tightly people hold on to gold | loose to tight | Nothing beyond noise |
+
+The last five are folded away on the page under "Five settings that barely change the outcome".
+That most of the monetary-policy knobs do nothing to the ending is a property of this model, not
+a finding about the world.
+
+## The five scenarios
+
+Python engine, 300 people, 260 weeks, mean ± standard deviation over seeds 1 to 4. Trade is
+measured against its level before the shock (100). "Lowest week" is the single worst week.
+
+| Scenario | What changes | Most trade has left money by | Lowest week | Trade at the end | Swapping | Silver | Gold |
+|---|---|---:|---:|---:|---:|---:|---:|
+| `baseline_collapse` | Published for everyone at once | week 27 | 44 ± 2 | 92 ± 2 | 35 ± 2 | 30 ± 2 | 35 ± 2 |
+| `quiet_state_exploit` | Used in secret for 18 weeks first | week 31 to 32 | 47 ± 3 | 92 ± 3 | 35 ± 2 | 30 ± 3 | 35 ± 5 |
+| `hyperinflation_bailout` | Central banks print heavily | week 27 | 43 ± 3 | 92 ± 3 | 35 ± 1 | 30 ± 2 | 36 ± 2 |
+| `fast_assay_recovery` | More coin owners, fast coin-testing shops | week 27 | 47 ± 2 | 92 ± 3 | 32 ± 3 | 30 ± 3 | 39 ± 5 |
+| `high_barter_resilience` | Few coin owners, fast swap markets | week 27 | 42 ± 2 | 91 ± 2 | 37 ± 2 | 31 ± 1 | 33 ± 4 |
+
+Read this table as: the scenarios differ in timing and in a few points of depth, and end up in
+nearly the same place. The differences in the final mix are within about one or two standard
+deviations.
+
+## From the terminal
+
 ```bash
-# Baseline sudden P=NP collapse (5 years / 260 weeks)
 python3 -m pnp_world run --scenario baseline_collapse
-
-# Export full weekly time-series to JSON & CSV
 python3 -m pnp_world run --scenario hyperinflation_bailout --seed 7 --out-json out/run.json --out-csv out/run.csv
-
-# Compare all 5 built-in world scenarios side by side
 python3 -m pnp_world compare
-```
-
-### 3. Run Monte Carlo & Parameter-Grid Sweeps
-```bash
-# Sweep initial precious-metal adoption across 5 seeds per point
 python3 -m pnp_world sweep --param initial_metal_adoption --values 0.1,0.25,0.45,0.65 --seeds 5
-
-# Sweep central bank emergency money printing
-python3 -m pnp_world sweep --param cb_money_printing --values 0.0,0.3,0.65,0.95 --seeds 5
+python3 -m pnp_world list-scenarios
 ```
 
-### 4. Run the Test Suite
+To make your own scenario, copy a file in `scenarios/`, edit it, and pass its path to `--scenario`.
+
+The page and the terminal run the same model with different random number generators and a
+different number of people (240 and 300), so their numbers are close but not identical.
+
+## How the model works
+
+**People and goods.** Five regions (a big city, farmland, factory towns, port towns, mining
+country). People are households, producers, shopkeepers or coin dealers. Each week everyone makes
+goods (food, fuel, tools, medicine) and tries three times to buy what they are short of.
+
+**The locks** (`pnp_world/crypto_model.py`). At the breakthrough week a practical method for
+solving NP problems appears, optionally used in secret first. Its power grows along an S-curve.
+RSA-2048, ECDSA and then the newer post-quantum schemes fail as it passes fixed thresholds, and
+the share of online payments that go through falls with them. All thresholds and speeds are
+assumptions.
+
+**Money and trust** (`pnp_world/simulation.py`). Failed payments, bank withdrawal limits and
+central-bank printing push prices up. A person's trust in money falls with their own failed
+payments, with inflation, with the public news, and when enough neighbours have given up.
+
+**Paying.** For every purchase the buyer and seller settle on one of five ways to pay: card or
+bank, cash, swapping goods, silver, gold. The choice depends on what the buyer holds, how much
+both trust money, the size of the purchase (silver suits small ones, gold big ones), whether the
+seller wants what the buyer can offer, and how easy it is to check that a coin is real. Coin-testing
+shops and swap markets grow as money fails, which is what lets trade recover.
+
+**Bookkeeping.** Silver and gold only move from hand to hand. Trade never creates or destroys
+them, and the tests check that the totals balance to within a millionth of a gram. A given seed
+always produces exactly the same run.
+
+## Tests
+
 ```bash
-python3 -m unittest discover -s tests -v
+python3 -m unittest discover -s tests -v    # the Python model and the CLI
+node tests/web_engine_check.js              # the browser engine
 ```
 
----
+## Putting it online
 
-## How the Model Works
+`.github/workflows/pages.yml` runs both test suites and then publishes the `web/` folder to GitHub
+Pages. After pushing the repository to GitHub, set **Settings > Pages > Source** to
+**GitHub Actions** once. The workflow has not been run yet, because this repository has not been
+pushed anywhere.
 
-The world consists of **5 coupled economic regions** (`Metro Finance`, `Agri Heartland`, `Industrial Core`, `Coastal Trade`, `Mining Frontier`) populated by heterogeneous agents (`households`, `merchants`, `producers`, and `bullion_dealers`) trading 4 real good categories (`food`, `energy`, `craft`, `medicine`) every week over a 5-year (260-week) horizon.
-
-### Layer 1 — Constructive $P = NP$ & Cryptographic Collapse (`pnp_world/crypto_model.py`)
-- At `pnp_breakthrough_week`, a constructive polynomial-time SAT solver is discovered (optionally kept secret for `covert_delay_weeks` before public release).
-- Community optimization lowers effective constants/exponents along a logistic curve of `attack_bits`.
-- **RSA-2048** and **ECDSA-256** break first (compact arithmetic/algebraic circuit reductions), revoking TLS CAs, compromising digital banking signatures, and draining cryptocurrency wallets (eliminating crypto as a safe haven).
-- Even lattice-based **PQC** degrades as `attack_bits` climbs, reflecting the theoretical consequence of $P = NP$: *no computational one-way functions exist*, leaving physical/information-theoretic verification.
-
-### Layer 2 — Clearing Paralysis, Bailouts & Fiat Trust Cascade (`pnp_world/simulation.py`)
-- As PKI fails, digital clearing uptime crashes, causing failed transactions and bank withdrawal freezes.
-- Central banks inject emergency liquidity & physical cash (`cb_money_printing`), driving fiat inflation as real money demand collapses.
-- Each agent updates its individual `fiat_trust` from 4 signals: personal failed digital payments, observed inflation, public crypto failure, and a **Granovetter peer-network threshold cascade** across neighbors.
-
-### Layer 3 — Emergent Hybrid Barter + Gold & Silver Economy (`pnp_world/simulation.py`)
-Every weekly trade dynamically chooses among 5 settlement rails (`digital_fiat`, `cash_fiat`, `barter`, `silver`, `gold`) based on bilateral trust, balances, transaction size, and physical verification friction:
-- **Physical Gold & Silver Conservation:** Every trade transfers grams atomically between buyer and seller (audited to `< 1e-6g` error; `weekly_mining_rate=0` gives exact zero-drift conservation).
-- **Natural Bimetallic Stratification:**
-  - **Silver** takes over divisible small/medium **retail** trade, driving its real purchasing power up faster than gold and endogenously **compressing the Gold/Silver ratio** from `80:1` down toward `~50:1`.
-  - **Gold** anchors **wholesale / inter-regional settlement** and safe-haven reserves (poor divisibility penalizes tiny retail purchases).
-  - **Hybrid Barter & Community Barter Hubs** absorb the liquidity gap where physical metal supply is scarce, especially in local retail clusters.
-- **Institutional Adaptation:** As fiat fails, regions organically develop **Assay Guilds** (reducing bullion verification friction) and **Barter Hubs / Tally Networks** (easing the double coincidence of wants), driving a realistic U-shaped real GDP trough (`~50`) and partial recovery (`~88–95` vs pre-shock digital baseline `100`).
-
----
-
-## Built-In Scenarios (`scenarios/`)
-
-| Scenario | Description | RSA Broken | Post-Fiat >50% | Final GDP | Barter | Silver | Gold | Au/Ag Ratio |
-|---|---|---:|---:|---:|---:|---:|---:|---:|
-| `baseline_collapse` | Sudden public $P=NP$ proof at week 16 | Wk 23 | Wk 27 | 89.0 | 36.0% | 30.9% | 33.1% | 52.7:1 |
-| `quiet_state_exploit` | 18-week covert exploit draining banks before leak | Wk 23 | Wk 32 | 92.3 | 37.4% | 32.3% | 30.4% | 51.7:1 |
-| `hyperinflation_bailout` | Aggressive CB money printing (`0.95`) during freeze | Wk 23 | Wk 27 | 91.4 | 34.9% | 30.4% | 34.7% | 55.1:1 |
-| `fast_assay_recovery` | High initial bullion adoption + fast Assay Guilds | Wk 23 | Wk 27 | 89.5 | 29.4% | 29.0% | 41.5% | 57.6:1 |
-| `high_barter_resilience` | Metal-scarce world + fast local Barter Hubs | Wk 23 | Wk 27 | 94.8 | 37.7% | 28.8% | 33.5% | 55.5:1 |
-
-*(Measured with default `seed=42`, `num_agents=300`, `weeks=260`.)*
-
----
-
-## Creating & Sharing Custom Scenarios
-
-Copy any file in `scenarios/`, edit parameters, and run:
-```bash
-python3 -m pnp_world run --scenario my_world.json
-```
-
-Key parameters in `SimConfig`:
-- `pnp_breakthrough_week`, `covert_delay_weeks`, `solver_optimization_rate`, `max_attack_bits`
-- `pqc_readiness`, `pqc_resistance_factor`
-- `cb_money_printing`, `bank_freeze_severity`, `trust_contagion_strength`
-- `initial_metal_adoption`, `gold_supply_multiplier`, `silver_supply_multiplier`, `weekly_mining_rate`
-- `assay_guild_speed`, `barter_network_adaptability`, `gold_hoarding_intensity`
-
----
-
-## Repository Layout
+## Layout
 
 ```text
-pnp-world-sim/
-├── pnp_world/           # Zero-dependency Python simulation engine & CLI
-│   ├── config.py        # SimConfig schema & JSON scenario loader
-│   ├── crypto_model.py  # P=NP solver curve + RSA/ECDSA/PKI/PQC breakdown
-│   ├── agents.py        # Regions, goods, heterogeneous agents & peer graph
-│   ├── simulation.py    # Weekly ABM loop, conservation audit & event engine
-│   ├── sweep.py         # Monte Carlo & parameter-grid sweep engine
-│   └── cli.py           # CLI (`run`, `compare`, `sweep`, `serve`)
-├── web/                 # Standalone interactive browser simulator (zero build step)
-│   ├── index.html
-│   ├── style.css
-│   └── app.js
-├── scenarios/           # 5 reproducible JSON world presets
-├── tests/               # Stdlib unittest suite (determinism, conservation, CLI)
-└── examples/            # Python API usage example
+pnp_world/        Python model and command line
+  crypto_model.py   how the locks fail
+  agents.py         regions, goods, people
+  simulation.py     the weekly loop
+  sweep.py          many seeds, many settings
+  cli.py            run, compare, sweep, serve
+web/              the page (no build step, no dependencies)
+  index.html
+  style.css
+  engine.js         the model, in JavaScript
+  app.js            the story, pictures and controls
+scenarios/        five ready-made scenarios (JSON)
+tests/            unittest suite and the browser-engine check
+examples/         using the Python API
 ```
 
 ## License
 
-MIT — fork it, run your own world scenarios, host `web/` on GitHub Pages, and open PRs with new presets or institutional modules!
+MIT
